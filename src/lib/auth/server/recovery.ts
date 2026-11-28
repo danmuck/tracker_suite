@@ -30,7 +30,8 @@ export function newCodeSet(): { codes: string[]; stored: { hash: string }[] } {
 /**
  * Email + one unused recovery code + a new password. The new hash is computed before the one
  * conditional update that both spends the code and replaces the whole code set, so a code works
- * once; an unknown email or a malformed code still spends that hash.
+ * once; an unknown email or a malformed code still spends that hash. Unused reset links of the
+ * person are cancelled.
  */
 export async function recoverWithCode(
   request: Request,
@@ -64,9 +65,15 @@ export async function recoverWithCode(
 
   const userId = String(user._id);
   await endOtherSessions(userId, null);
+  await cancelResetLinks(userId);
   await settleSuccess(attempt);
   await recordEvent("recovery", request, { userId, email: user.email });
   return { kind: "ok", codes };
+}
+
+/** Cancels every unused reset link of the person (userId is String(_id)). */
+async function cancelResetLinks(userId: string): Promise<void> {
+  await AuthToken.deleteMany({ kind: "reset", userId, usedAt: { $exists: false } });
 }
 
 /** A reset link for a person (1 hour, single use). Their earlier unused reset links are cancelled. */
@@ -82,7 +89,7 @@ export async function createReset(
   if (user.disabledAt) return refuse({ status: 400, error: "Enable this person before creating a reset link" });
 
   const targetId = String(user._id);
-  await AuthToken.deleteMany({ kind: "reset", userId: targetId, usedAt: { $exists: false } });
+  await cancelResetLinks(targetId);
   const { token, hash } = newToken();
   const expiresAt = new Date(now.getTime() + RESET_MS);
   await AuthToken.create({ kind: "reset", tokenHash: hash, userId: targetId, email: user.email, createdBy: admin.id, expiresAt });
@@ -133,6 +140,7 @@ export async function redeemReset(
   const userId = String(user._id);
   await settleSuccess(attempt);
   await endOtherSessions(userId, null);
+  await cancelResetLinks(userId);
   await recordEvent("reset_used", request, { userId, email: user.email });
   return { kind: "ok", codes };
 }

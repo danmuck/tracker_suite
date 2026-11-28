@@ -12,7 +12,7 @@ export async function POST(request: Request) {
     if (body instanceof Response) return body;
     const result = await changePassword(request, session, body.data, new Date());
     if (result.kind !== "ok") return notDone(result);
-    return json({ ok: true }, 200, { "Set-Cookie": result.cookie });
+    return json({ codes: result.codes }, 200, { "Set-Cookie": result.cookie });
   } catch (error) {
     return failed(error);
   }

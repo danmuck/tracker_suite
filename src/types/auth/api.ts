@@ -44,6 +44,7 @@ export interface AuthEventInfo {
   at: string;
 }
 
+/** New recovery codes, shown once: after an invite, a recovery, a reset link, a password change or on request. */
 export interface Codes {
   codes: string[];
 }

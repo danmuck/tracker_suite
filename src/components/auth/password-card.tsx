@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NewPasswordForm } from "@/components/auth/new-password-form";
 import { ReauthCancelled, useReauth } from "@/components/auth/reauth-dialog";
+import { RecoveryCodesPanel } from "@/components/auth/recovery-codes-panel";
 import { changePassword, useSessions } from "@/hooks/auth/use-account";
 
 export function PasswordCard({ email }: { email: string }) {
@@ -17,11 +18,14 @@ export function PasswordCard({ email }: { email: string }) {
   // A new key draws a fresh, empty form after a change.
   const [formKey, setFormKey] = useState(0);
   const [saving, setSaving] = useState(false);
+  // The change replaces the recovery codes: the new ones live here only until Continue.
+  const [codes, setCodes] = useState<string[] | null>(null);
 
   async function submit(password: string) {
     setSaving(true);
+    let result: { codes: string[] };
     try {
-      await withReauth(() => changePassword({ currentPassword, password }));
+      result = await withReauth(() => changePassword({ currentPassword, password }));
     } catch (err) {
       if (err instanceof ReauthCancelled) return;
       throw err;
@@ -30,7 +34,8 @@ export function PasswordCard({ email }: { email: string }) {
     }
     setCurrentPassword("");
     setFormKey((k) => k + 1);
-    toast.success("Password changed. Your other sessions were ended.");
+    setCodes(result.codes);
+    toast.success("Password changed. Your other sessions were ended and your recovery codes replaced.");
     void refreshSessions();
   }
 
@@ -38,29 +43,33 @@ export function PasswordCard({ email }: { email: string }) {
     <Card>
       <CardHeader>
         <CardTitle>Password</CardTitle>
-        <CardDescription>Changing it ends every other session.</CardDescription>
+        <CardDescription>Changing it ends every other session and replaces your recovery codes.</CardDescription>
       </CardHeader>
       <CardContent>
-        <NewPasswordForm
-          key={formKey}
-          submitLabel="Change password"
-          email={email}
-          leadingProblem={() => (currentPassword ? null : "Enter your current password")}
-          leading={
-            <div className="space-y-1">
-              <Label htmlFor="current-password">Current password</Label>
-              <Input
-                id="current-password"
-                type="password"
-                autoComplete="current-password"
-                value={currentPassword}
-                onChange={(e) => setCurrentPassword(e.target.value)}
-                disabled={saving}
-              />
-            </div>
-          }
-          onSubmit={submit}
-        />
+        {codes ? (
+          <RecoveryCodesPanel codes={codes} onContinue={() => setCodes(null)} />
+        ) : (
+          <NewPasswordForm
+            key={formKey}
+            submitLabel="Change password"
+            email={email}
+            leadingProblem={() => (currentPassword ? null : "Enter your current password")}
+            leading={
+              <div className="space-y-1">
+                <Label htmlFor="current-password">Current password</Label>
+                <Input
+                  id="current-password"
+                  type="password"
+                  autoComplete="current-password"
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  disabled={saving}
+                />
+              </div>
+            }
+            onSubmit={submit}
+          />
+        )}
       </CardContent>
     </Card>
   );

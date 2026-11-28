@@ -61,7 +61,8 @@ export const createReset = (userId: string) =>
   serverSend<{ token: string; expiresAt: string }>("/api/auth/resets", "POST", { userId });
 export const redeemReset = (input: RedeemResetInput) => serverSend<Codes>("/api/auth/reset/use", "POST", input);
 
-export const changePassword = (input: ChangePasswordInput) => serverSend<{ ok: true }>("/api/auth/password", "POST", input);
+// A change replaces the recovery codes too: the new ones come back, to be shown once.
+export const changePassword = (input: ChangePasswordInput) => serverSend<Codes>("/api/auth/password", "POST", input);
 export const regenerateCodes = () => serverSend<Codes>("/api/auth/recovery-codes", "POST");
 export const endSession = (sessionId: string) => serverSend<{ ok: true }>(`/api/auth/sessions/${id(sessionId)}`, "DELETE");
 

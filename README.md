@@ -68,7 +68,7 @@ Each script connects only to the database named by `--db` and refuses an optiona
 
 **People.** An admin adds people from Account, People: an Invite makes a one-time link that lasts 72 hours, and the invited person chooses their own password. A Reset link (1 hour, one use) lets an admin help someone who is locked out; an admin can also disable a person, which ends their sessions. Links are shown once and are never sent by email.
 
-**Recovery codes.** Each person has ten single-use recovery codes. Entering an email and a code on the recovery page (`/recover`) sets a new password and ends every session. Account, Recovery codes makes a new set.
+**Recovery codes.** Each person has ten single-use recovery codes. Entering an email and a code on the recovery page (`/recover`) sets a new password and ends every session. Account, Recovery codes makes a new set. Every new password (a change on Account, a recovery code, a Reset link, `reset-password`) also replaces all ten codes, shown once, and cancels unused Reset links, so someone who knew the old password keeps no way back in.
 
 **Sessions.** A session ends after 14 days unused or 60 days in all, and signing in again ends the earlier one. Changing a password, or other sensitive actions, asks for the password again.
 

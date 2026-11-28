@@ -1,5 +1,6 @@
 // The signed-in person's own account: password, recovery codes and sessions.
 import AuthSession from "@/models/auth/AuthSession";
+import AuthToken from "@/models/auth/AuthToken";
 import AuthUser from "@/models/auth/AuthUser";
 import { passwordProblem } from "../password-rules";
 import { NOT_FOUND, refuse, weakPassword, type Outcome } from "./account-rules";
@@ -14,15 +15,17 @@ import { reauthKeys, refundWhenBusy, settleSuccess, takeAttempt } from "./thrott
 const WRONG_PASSWORD = { status: 400 as const, error: "Current password is incorrect" };
 
 /**
- * Verifies the current password (throttled like reauth), sets the new one, ends every other
- * session and replaces this one with a new token: the returned cookie must be sent.
+ * Verifies the current password (throttled like reauth), sets the new one and a new set of recovery
+ * codes (returned, shown once), cancels unused reset links, ends every other session and replaces
+ * this one with a new token: the returned cookie must be sent. Whoever knew the old password keeps
+ * no way back in: not a session, not a code, not a link.
  */
 export async function changePassword(
   request: Request,
   session: Session,
   input: { currentPassword: string; password: string },
   now: Date,
-): Promise<Outcome<{ cookie: string }>> {
+): Promise<Outcome<{ cookie: string; codes: string[] }>> {
   const problem = passwordProblem(input.password, { email: session.user.email });
   if (problem) return refuse(weakPassword(problem));
 
@@ -42,21 +45,23 @@ export async function changePassword(
     // Hashed before the attempt is settled: a full hash gate gives the attempt back.
     const passwordHash = await hashPassword(input.password);
     await settleSuccess(attempt);
+    const { codes, stored } = newCodeSet();
     // Only over the hash just verified: a password changed meanwhile is not silently overwritten.
     const written = await AuthUser.updateOne(
       { _id: userId, passwordHash: user.passwordHash },
-      { $set: { passwordHash, passwordChangedAt: now } },
+      { $set: { passwordHash, passwordChangedAt: now, recoveryCodes: stored } },
     );
     if (written.matchedCount !== 1) {
       await recordEvent("password_change_failed", request, { userId, email: session.user.email });
       return refuse(WRONG_PASSWORD);
     }
 
+    await AuthToken.deleteMany({ kind: "reset", userId, usedAt: { $exists: false } });
     await endOtherSessions(userId, session.id);
     await endSession(session.id, userId);
     await recordEvent("password_changed", request, { userId, email: session.user.email });
     const { cookie } = await startSession(userId, request, now);
-    return { kind: "ok" as const, cookie };
+    return { kind: "ok" as const, cookie, codes };
   });
 }
 
