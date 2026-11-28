@@ -15,6 +15,15 @@ export function sessionState(
   return "ok";
 }
 
+/**
+ * Whether a session began before the person's password last changed, so it belongs to the old
+ * password and is refused. Strictly earlier: a session made in the same millisecond as the change
+ * (the change's own new session, an invite's first session) stays valid.
+ */
+export function predatesPassword(createdAt: Date, passwordChangedAt: Date | null | undefined): boolean {
+  return passwordChangedAt != null && createdAt.getTime() < passwordChangedAt.getTime();
+}
+
 /** The sooner of now + idle limit and createdAt + hard limit. */
 export function nextExpiry(createdAt: Date, now: Date): Date {
   return new Date(Math.min(now.getTime() + IDLE_MS, createdAt.getTime() + HARD_MS));

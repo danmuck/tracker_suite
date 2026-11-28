@@ -5,7 +5,7 @@ import { isObjectId } from "./account-rules";
 import { clientAddress } from "./client-address";
 import { readSessionCookie, serializeSessionCookie } from "./cookie";
 import type { Session, SessionUser } from "./guard-rules";
-import { cookieExpiry, nextExpiry, sessionState, shouldTouch } from "./session-rules";
+import { cookieExpiry, nextExpiry, predatesPassword, sessionState, shouldTouch } from "./session-rules";
 import { hashToken, newToken } from "./tokens";
 
 export type { Session, SessionUser };
@@ -42,6 +42,9 @@ export async function readSession(request: Request, now: Date): Promise<Session 
 
   const user = await AuthUser.findById(stored.userId).lean();
   if (!user || user.disabledAt) return null;
+  // A session from before the password last changed belongs to the old password: refused even
+  // when ending it was missed (a race with the change, or a password set outside the app).
+  if (predatesPassword(stored.createdAt, user.passwordChangedAt)) return null;
 
   if (shouldTouch(stored.lastUsedAt, now)) {
     // best effort: a failed touch leaves the session valid for this request

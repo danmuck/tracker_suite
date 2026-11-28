@@ -8,6 +8,7 @@ import {
   TOUCH_MS,
   isRecent,
   nextExpiry,
+  predatesPassword,
   sessionState,
   shouldTouch,
 } from "./session-rules";
@@ -71,4 +72,15 @@ test("isRecent: within 10 minutes, not at 10 minutes, not undefined, not in the 
 test("cookieExpiry is the hard limit after creation", () => {
   const created = new Date("2026-11-28T12:00:00Z");
   assert.equal(cookieExpiry(created).getTime() - created.getTime(), HARD_MS);
+});
+
+test("a session made before the last password change is stale; one made at or after it is not", () => {
+  const changed = new Date("2026-03-01T12:00:00.000Z");
+  assert.equal(predatesPassword(new Date(changed.getTime() - 1), changed), true);
+  // the new session of a change, an invite or create-admin can share the change's millisecond
+  assert.equal(predatesPassword(changed, changed), false);
+  assert.equal(predatesPassword(new Date(changed.getTime() + 1), changed), false);
+  // accounts that never recorded a change
+  assert.equal(predatesPassword(changed, undefined), false);
+  assert.equal(predatesPassword(changed, null), false);
 });
