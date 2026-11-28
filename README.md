@@ -44,18 +44,49 @@ npm run deploy:static    # checks, builds and deploys
 
 The full steps, including one-time hosting setup, are in [docs/deploy-static.md](docs/deploy-static.md).
 
-## Accounts (in progress)
+## Accounts
 
-Every record now has an optional owner. To turn an existing single-user database into one owned by a first admin, with the app stopped:
+The local server needs a signed-in person for every module page and API route. The public site has no accounts: its sign-in, invite, recovery, reset and account pages say so. Every record belongs to one person, and nobody can read or change another person's data.
+
+**First-time setup**, in this order, with the app stopped:
+
+1. Stop every server that uses the database, and take a `mongodump` of it.
+2. `create-admin`: creates the first admin. It asks for the password in the terminal and prints the recovery codes once; keep them somewhere safe.
+3. `claim-data` without `--apply`: a report that writes nothing. Read it, including the index changes.
+4. `claim-data --apply`: gives every existing record to the admin and rebuilds the indexes.
+5. Start the app and sign in.
 
 ```bash
 RUN="node --experimental-strip-types --no-warnings --import ./scripts/register-ts.mjs"
-$RUN scripts/auth/create-admin.ts --db <name> --email <email> --name <name>     # asks for the password in the terminal
-$RUN scripts/auth/claim-data.ts --db <name> --admin <email>                      # report only, writes nothing
-$RUN scripts/auth/claim-data.ts --db <name> --admin <email> --apply              # gives every record to the admin, rebuilds indexes
+$RUN scripts/auth/create-admin.ts --db <name> --email <email> --name <name>
+$RUN scripts/auth/claim-data.ts --db <name> --admin <email>            # report only
+$RUN scripts/auth/claim-data.ts --db <name> --admin <email> --apply
+$RUN scripts/auth/reset-password.ts --db <name> --email <email>        # last resort, asks for the new password
 ```
 
-Order: stop the app, `create-admin`, then `claim-data --apply`. Run `mongodump` on the live database first. Both scripts connect only to the database named by `--db` and refuse a `--uri` that names another. `create-admin` prints the recovery codes once; keep them somewhere safe.
+Each script connects only to the database named by `--db` and refuses an optional `--uri` that names another. `reset-password` is for when an admin has lost both the password and the recovery codes; it also ends that person's sessions and cancels their unused reset links.
+
+**People.** An admin adds people from Account, People: an Invite makes a one-time link that lasts 72 hours, and the invited person chooses their own password. A Reset link (1 hour, one use) lets an admin help someone who is locked out; an admin can also disable a person, which ends their sessions. Links are shown once and are never sent by email.
+
+**Recovery codes.** Each person has ten single-use recovery codes. Entering an email and a code on the recovery page (`/recover`) sets a new password and ends every session. Account, Recovery codes makes a new set.
+
+**Sessions.** A session ends after 14 days unused or 60 days in all, and signing in again ends the earlier one. Changing a password, or other sensitive actions, asks for the password again.
+
+**Environment** (leave both unset when no proxy sits in front of the app; the address throttle then reads no header):
+
+- `AUTH_TRUSTED_PROXY_HEADER`: the request header a trusted proxy appends the caller's address to, for example `x-forwarded-for`.
+- `AUTH_TRUSTED_PROXY_HOPS`: how many trusted proxies append to it (default 1). The address is the entry counted from the right, because a caller controls the left of the list.
+
+**Checks over a real database.** Each uses its own throwaway database, hard-coded in the script, and starts from its reset script. The headers of `scripts/auth-isolation/run.ts` and `scripts/auth-flows/run.ts` give the exact commands.
+
+```bash
+node scripts/auth-isolation/reset-db.mjs        # database tracker_isolation
+$RUN scripts/auth-isolation/run.ts
+node scripts/auth-flows/reset-db.mjs            # database tracker_authflows, server on port 3034
+AUTH_TRUSTED_PROXY_HEADER=x-test-forwarded-for MONGODB_URI=mongodb://localhost:27017/tracker_authflows \
+  NEXT_DIST_DIR=.next-authflows npx next dev -p 3034
+$RUN scripts/auth-flows/run.ts check --base http://localhost:3034
+```
 
 ## Where things live
 

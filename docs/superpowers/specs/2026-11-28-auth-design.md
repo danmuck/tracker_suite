@@ -225,6 +225,32 @@ Stage 3 must carry: `autoIndex: false` in production with indexes built delibera
 
 Before `claim-data --apply` on real data: take a `mongodump`, stop every server, rehearse `create-admin` and the claim on a restored copy of the dump (the populated path and the terminal prompt have only been exercised on a near-empty scratch database), and read the dry run's index diff. Do not delete and re-create the admin after a claim: ownership is by that user's id.
 
+## Stage 2 outcome and what stage 3 must carry
+
+**Built** (branch `auth-stage-2`): the `AuthSession`, `AuthToken`, `AuthThrottle` and `AuthEvent` models; `src/lib/auth/server/` (sessions, sign-in, throttle, invites, recovery, reset links, admin actions, client address); the `/api/auth` routes; `serve()` switched to the scoped store with `ownerId` required; an admin check on the edgectl routes; the scripts `create-admin`, `claim-data` and `reset-password`; the sign-in, invite, recover, reset and account pages, the user menu and the People tools; 401 handling in the request layer. Checked over HTTP by `scripts/auth-flows/` and `scripts/auth-isolation/`, and by the three module parity runners signed in as a parity admin.
+
+**Rulings that changed the design:**
+
+- The client address is the entry counted from the right of the trusted proxy header (`AUTH_TRUSTED_PROXY_HOPS`, default 1), not the left. With no header configured, none is read.
+- The throttle counts an attempt before the password is checked and never counts a refused attempt; a block is set when an allowed failure reaches the limit (60 s doubling, cap 3600 s).
+- The cookie lifetime is the 60-day hard limit; the server enforces the 14 idle days.
+- Unknown invite and reset tokens are refused without hashing (256-bit tokens make timing irrelevant, and anonymous Argon2 is a denial-of-service lever).
+- Ids are lowercase only.
+- Invites create members only; `AuthToken` has no role.
+
+**Unverified:** the terminal prompts of `create-admin` and `reset-password` (never driven by a person in this stage); any signed-in screen in a browser: the account cards, the password-confirm dialog, the one-time link dialogs, a successful sign-in and the `?next=` redirect. Over HTTP all of these routes are covered; the page code is not.
+
+**Known gaps to carry:**
+
+- Ids taken from a request body are not checked against the owner: the finance recurring-transfer `PUT` (`accountId`, `toAccountId`), an account's `linkedAccountId`, a Figure `workoutId`. They can leave a dangling reference inside the caller's own records; no other owner's data is reachable.
+- The address throttle has no IPv6 /64 bucketing and no IPv4-mapped normalisation.
+- `createReset` deletes then creates (not atomic), and a password change or recovery does not cancel a pending reset link.
+- An expired session on `/account` answers 401 on card actions with no redirect to sign-in.
+- The committed Finance golden transcript only runs on its capture day (2026-11-17); stage 2 checked Finance against a same-day capture instead.
+- Smaller deferred items are in the stage ledger (`.superpowers/sdd/2026-11-28-auth-stage-2-accounts/progress.md`).
+
+**Stage 3 must carry:** security headers and a CSP for the server build; env validation at startup; `autoIndex: false` in production with indexes built deliberately; trusted host and proxy settings for production; the `Secure` session cookie (`__Host-ts_session`) works only over HTTPS, so production must serve HTTPS; the database URI for scripts from the environment rather than `--uri`; a larger common-password list.
+
 ## Left to the builder
 
 - Exact Argon2id parameters and which implementation, within the rule above.
