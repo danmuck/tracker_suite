@@ -481,7 +481,7 @@ async function main(): Promise<void> {
   });
 
   // ---- 7
-  await check("7. admin and member each create records in every module over HTTP; neither reaches the other's", async () => {
+  await check("7. admin and member each create records in every module over HTTP; neither reaches the other's, by any id in a path, query or body; no 5xx", async () => {
     assert.ok(member.id, "no member (check 6 failed)");
     const owners = [
       { person: admin, jar: adminJar, tag: "admin" },
@@ -508,12 +508,19 @@ async function main(): Promise<void> {
       ids.transaction = await post("/api/transactions", {
         amount: 12.5, date: "2026-11-01", description: `HTTP coffee ${tag}`, accountId: ids.account, type: "debit", categoryTags: ["other"],
       });
+      ids.savings = await post("/api/accounts", { name: `HTTP savings ${tag}`, type: "bank", balance: 10 });
+      ids.loan = await post("/api/accounts", { name: `HTTP loan ${tag}`, type: "debt", balance: 100, isLoan: true });
+      ids.transfer = await post("/api/transactions", {
+        amount: 5, date: "2026-11-01", description: `HTTP rent ${tag}`, accountId: ids.account, toAccountId: ids.savings, type: "transfer",
+        categoryTags: ["other"], isRecurring: true, recurrenceRule: { frequency: "monthly", startDate: "2026-11-01" },
+      });
       ids.project = await post("/api/projects", { name: `HTTP project ${tag}` });
       ids.task = await post("/api/tasks", { projectId: ids.project, title: `HTTP task ${tag}` });
       ids.workout = await post("/api/figure/workouts", { name: `HTTP workout ${tag}` });
       ids.run = await post("/api/figure/runs", { date: "2026-11-01", distance: 3, durationSeconds: 1500 });
       const where: Record<string, CollectionName> = {
         linkGroup: "linkGroups", link: "links", listing: "listings", tour: "tours", account: "accounts", transaction: "transactions",
+        savings: "accounts", loan: "accounts", transfer: "transactions",
         project: "projects", task: "tasks", workout: "workouts", run: "runLogs",
       };
       for (const [key, id] of Object.entries(ids)) {
@@ -569,6 +576,23 @@ async function main(): Promise<void> {
         leaks(reply, `POST ${path} with a foreign id`);
       }
 
+      // A foreign id in the body of a write to one's own records (or a new one) that names another record
+      const myIds = created.get(mine.tag)!;
+      const rule = { frequency: "monthly", startDate: "2026-11-01" };
+      const ownWrites: [string, string, unknown][] = [
+        ["PUT", `/api/transactions/${myIds.transfer}`, {
+          amount: 5, date: "2026-11-01", description: "foreign transfer end", accountId: myIds.account, toAccountId: theirIds.account,
+          type: "transfer", categoryTags: ["other"], isRecurring: true, recurrenceRule: rule,
+        }],
+        ["POST", "/api/accounts", { name: "foreign linked loan", type: "debt", balance: 1, isLoan: true, linkedAccountId: theirIds.account }],
+        ["PUT", `/api/accounts/${myIds.loan}`, { name: `HTTP loan ${mine.tag}`, type: "debt", balance: 100, isLoan: true, linkedAccountId: theirIds.account }],
+      ];
+      for (const [method, path, body] of ownWrites) {
+        const reply = await send(method, path, body);
+        assert.ok(reply.status >= 400 && reply.status < 500, `${mine.tag} ${method} ${path} with a foreign id answered ${reply.status}`);
+        leaks(reply, `${method} ${path} with a foreign id`);
+      }
+
       // Every route, naming the other's records (one per collection plus the HTTP-made ones)
       const targets = new Map<string, Raw>();
       for (const name of NAMES) if (before[name][0]) targets.set(before[name][0]._id, before[name][0]);
@@ -595,7 +619,8 @@ async function main(): Promise<void> {
       const linked = foreignIds.find((id) => mineNow.includes(id));
       assert.ok(!linked, `${mine.tag} now has a record that names ${theirs.tag}'s ${linked}`);
     }
-    return `${calls} calls, ${serverErrors} answered 5xx`;
+    assert.equal(serverErrors, 0, `${serverErrors} of ${calls} probes answered 5xx`);
+    return `${calls} calls, none 5xx`;
   });
 
   // ---- 8
@@ -716,6 +741,31 @@ async function main(): Promise<void> {
     admin.codes = codesAsSecrets(passed.body.codes as string[], "admin regenerated");
   });
 
+  await check("10b. reauth failures count on the person's reauth key: they never lock sign-in, and a locked sign-in never stops reauth", async () => {
+    const person = await insertUser("reauther@authflows.test", "Reauther", "member");
+    const jar: Jar = { cookie: null };
+    expectStatus(await signIn(person, newAddress(), jar), 200, "sign-in");
+    const addr = newAddress();
+    const reauthWith = (password: string) => f.send("POST", "/api/auth/reauth", { jar, addr, body: { password } });
+    for (let i = 1; i <= 5; i++) {
+      expectError(await reauthWith(newPassword(person.email, "wrong password")), 401, CREDENTIALS_REFUSED, `wrong reauth ${i}`);
+    }
+    expectError(await reauthWith(newPassword(person.email, "wrong password")), 429, TOO_MANY, "sixth wrong reauth");
+    assert.ok(await AuthThrottle.exists({ key: `reauth:${person.id}` }), "no reauth:<userId> throttle record");
+    assert.ok(!(await AuthThrottle.exists({ key: `email:${person.email}` })), "reauth failures were counted on the sign-in email key");
+    expectStatus(await signIn(person, newAddress(), { cookie: null }), 200, "sign-in while reauth is blocked");
+
+    // The other way round: the sign-in key locked, reauth still works
+    await AuthThrottle.deleteOne({ key: `reauth:${person.id}` });
+    const signInAddr = newAddress();
+    for (let i = 1; i <= 5; i++) {
+      expectError(await signIn(person, signInAddr, undefined, newPassword(person.email, "wrong password")), 401, CREDENTIALS_REFUSED, `wrong sign-in ${i}`);
+    }
+    expectError(await signIn(person, signInAddr, { cookie: null }), 429, TOO_MANY, "right password while sign-in is blocked");
+    expectStatus(await reauthWith(person.password), 200, "reauth while sign-in is blocked");
+    assert.ok(!(await AuthThrottle.exists({ key: `reauth:${person.id}` })), "a successful reauth left its key");
+  });
+
   // ---- 11
   await check("11. a session idle for 15 days, and one created 61 days ago, both answer 401", async () => {
     const addr = newAddress();
@@ -735,6 +785,19 @@ async function main(): Promise<void> {
     expectStatus(await moduleGet(adminJar), 200, "the admin's current session");
   });
 
+  await check("11b. a session created before the person's passwordChangedAt answers 401", async () => {
+    const person = await insertUser("stale@authflows.test", "Stale", "member");
+    const jar: Jar = { cookie: null };
+    expectStatus(await signIn(person, newAddress(), jar), 200, "sign-in");
+    expectStatus(await moduleGet(jar), 200, "the session before");
+    const userFilter = { _id: new mongoose.Types.ObjectId(person.id) };
+    await AuthUser.collection.updateOne(userFilter, { $set: { passwordChangedAt: new Date(Date.now() + 60 * 60 * 1000) } });
+    expectError(await moduleGet(jar), 401, SIGN_IN_REQUIRED, "the session once the password changed after it began");
+    assert.deepEqual((await f.send("GET", "/api/auth/session", { jar })).body, { user: null }, "GET /api/auth/session still names the person");
+    await AuthUser.collection.updateOne(userFilter, { $set: { passwordChangedAt: new Date(Date.now() - 60 * 60 * 1000) } });
+    expectStatus(await moduleGet(jar), 200, "the session once passwordChangedAt is before it again");
+  });
+
   // ---- 12
   await check("12. edgectl routes: 401 signed out, 403 for the member, reachable for the admin", async () => {
     const addr = newAddress();
@@ -750,13 +813,17 @@ async function main(): Promise<void> {
   });
 
   // ---- 17
-  await check("17. password change: other sessions 401, this one keeps working with its new cookie, the old cookie is dead", async () => {
+  await check("17. password change: other sessions 401, this one keeps working with its new cookie, the old cookie is dead; new codes, the old ones and an open reset link fail", async () => {
     const person = await insertUser("changer@authflows.test", "Changer", "member");
     const addr = newAddress();
     const here: Jar = { cookie: null };
     const elsewhere: Jar = { cookie: null };
     expectStatus(await signIn(person, addr, here), 200, "sign-in here");
     expectStatus(await signIn(person, addr, elsewhere), 200, "sign-in elsewhere");
+    await recent(adminJar, admin, addr);
+    const reset = await f.send("POST", "/api/auth/resets", { jar: adminJar, addr, body: { userId: person.id } });
+    expectStatus(reset, 201, "an admin creates a reset link before the change");
+    const resetToken = secret(reset.body.token as string, "changer reset token");
     const next = newPassword(person.email, "changed password");
     expectError(
       await f.send("POST", "/api/auth/password", { jar: here, addr, body: { currentPassword: newPassword(person.email, "wrong"), password: next } }),
@@ -765,8 +832,12 @@ async function main(): Promise<void> {
       "change with a wrong current password",
     );
     const oldCookie = here.cookie!;
+    const oldCodes = person.codes;
     const changed = await f.send("POST", "/api/auth/password", { jar: here, addr, body: { currentPassword: person.password, password: next } });
     expectStatus(changed, 200, "change password");
+    const newCodes = codesAsSecrets((changed.body?.codes ?? []) as string[], "changer after change");
+    assert.equal(newCodes.length, 10, "the change did not answer 10 new codes");
+    assert.deepEqual(Object.keys(changed.body).sort(), ["codes"], "the change answered more than { codes }");
     assert.ok(here.cookie && here.cookie !== oldCookie, "the change did not set a new cookie");
     expectError(await moduleGet(elsewhere), 401, SIGN_IN_REQUIRED, "the other session");
     expectError(await moduleGet(null, oldCookie), 401, SIGN_IN_REQUIRED, "the old cookie");
@@ -774,8 +845,31 @@ async function main(): Promise<void> {
     expectError(await signIn(person, addr), 401, CREDENTIALS_REFUSED, "the old password");
     const oldPassword = person.password;
     person.password = next;
+    person.codes = newCodes;
     expectStatus(await signIn(person, addr, { cookie: null }), 200, "the new password");
     assert.ok(oldPassword !== next);
+
+    expectError(
+      await f.send("POST", "/api/auth/reset/use", { addr: newAddress(), body: { token: resetToken, password: newPassword(person.email, "unused") } }),
+      400,
+      INVALID_LINK,
+      "the reset link made before the change",
+    );
+    const recoverAddr = newAddress();
+    const clearThrottle = () => AuthThrottle.deleteMany({ key: { $in: [`email:${person.email}`, `addr:${recoverAddr}`] } });
+    const recover = (code: string, password: string) =>
+      f.send("POST", "/api/auth/recover", { addr: recoverAddr, body: { email: person.email, code, password } });
+    for (const [i, code] of oldCodes.entries()) {
+      await clearThrottle();
+      expectError(await recover(code, newPassword(person.email, "unused")), 400, CODE_MISMATCH, `old code ${i} after the change`);
+    }
+    await clearThrottle();
+    const recovered = newPassword(person.email, "changer password after recovery");
+    const ok = await recover(newCodes[0], recovered);
+    expectStatus(ok, 200, "a new code after the change");
+    person.password = recovered;
+    person.codes = codesAsSecrets(ok.body.codes as string[], "changer after recovery");
+    expectStatus(await signIn(person, recoverAddr, { cookie: null }), 200, "the password set with a new code");
   });
 
   // ---- 18
@@ -809,7 +903,19 @@ async function main(): Promise<void> {
     }
     await AuthUser.collection.updateOne({ _id: new mongoose.Types.ObjectId(admin.id) }, { $unset: { disabledAt: "" } });
     expectStatus(await moduleGet(adminJar), 200, "the runner's admin after the rounds");
-    return `rounds: ${outcomes.join(", ")}`;
+
+    // One admin disables another while a third (the runner's) stays enabled: 200, and the target's sessions end.
+    const addr = newAddress();
+    await AuthUser.collection.updateMany({ email: { $in: [two.email, three.email] } }, { $unset: { disabledAt: "" } });
+    const [j2, j3]: Jar[] = [{ cookie: null }, { cookie: null }];
+    expectStatus(await signIn(two, addr, j2), 200, "admin two signs in for the sequential round");
+    expectStatus(await signIn(three, addr, j3), 200, "admin three signs in for the sequential round");
+    expectStatus(await f.send("POST", `/api/auth/users/${three.id}/disable`, { jar: j2, addr }), 200, "admin two disables admin three");
+    expectError(await moduleGet(j3), 401, SIGN_IN_REQUIRED, "admin three's session after the disable");
+    assert.equal(await AuthSession.countDocuments({ userId: three.id }), 0, "a session of the disabled admin is still stored");
+    expectStatus(await f.send("POST", `/api/auth/users/${three.id}/enable`, { jar: j2, addr }), 200, "admin two enables admin three again");
+    expectStatus(await signIn(three, addr, j3), 200, "admin three signs in again");
+    return `rounds: ${outcomes.join(", ")}; sequential 200`;
   });
 
   // ---- 13
@@ -834,8 +940,8 @@ async function main(): Promise<void> {
     return `${total} events over ${actualKinds.size} kinds; ${all.size} secrets scanned`;
   });
 
-  await check("every /api/auth answer is Cache-Control: no-store, and no answer body holds a session token", async () => {
-    const cached = f.log.filter((l) => l.path.startsWith("/api/auth") && !(l.cacheControl ?? "").includes("no-store"));
+  await check("every /api answer outside /api/edgectl (auth and module routes) is Cache-Control: no-store, and no answer body holds a session token", async () => {
+    const cached = f.log.filter((l) => l.path.startsWith("/api/") && !l.path.startsWith("/api/edgectl") && !(l.cacheControl ?? "").includes("no-store"));
     assert.equal(cached.length, 0, `without no-store: ${[...new Set(cached.map((l) => `${l.method} ${l.path.split("?")[0]} ${l.status}`))].join("; ")}`);
     const leaked = f.log.filter((l) => [...f.sessionTokens].some((t) => l.text.includes(t)));
     assert.equal(leaked.length, 0, `a session token is in the body of ${[...new Set(leaked.map((l) => `${l.method} ${l.path}`))].join("; ")}`);

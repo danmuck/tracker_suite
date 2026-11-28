@@ -72,6 +72,8 @@ Each script connects only to the database named by `--db` and refuses an optiona
 
 **Sessions.** A session ends after 14 days unused or 60 days in all, and signing in again ends the earlier one. Changing a password, or other sensitive actions, asks for the password again.
 
+**Cookies on `localhost`.** Browsers share a cookie for `localhost` across every port. The scratch server and the main app therefore sign each other out (both use the same cookie name), and any other dev server you run on `localhost` receives your session cookie. For real data, open the app on a host name of its own, for example `http://tracker.localhost:3030` (any `*.localhost` name reaches this machine). `next start` over plain `http` sets a `Secure` `__Host-` cookie, which some browsers refuse on `http`: use `https` in front of it, or `next dev`, which uses a plain cookie.
+
 **Environment** (leave both unset when no proxy sits in front of the app; the address throttle then reads no header):
 
 - `AUTH_TRUSTED_PROXY_HEADER`: the request header a trusted proxy appends the caller's address to, for example `x-forwarded-for`.
