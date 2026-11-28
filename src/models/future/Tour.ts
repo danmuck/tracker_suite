@@ -14,7 +14,7 @@ export interface ITour extends Document {
 
 const TourSchema = new Schema<ITour>(
   {
-    ownerId: { type: String },
+    ownerId: { type: String, required: true },
     listingId: { type: Schema.Types.ObjectId, ref: "Listing", required: true },
     date: { type: String, required: true, match: /^\d{4}-\d{2}-\d{2}$/ },
     time: { type: String, match: /^([01]\d|2[0-3]):[0-5]\d$/ },

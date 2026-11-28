@@ -29,7 +29,7 @@ const WorkoutExerciseSchema = new Schema(
 
 const WorkoutSchema = new Schema<IWorkout>(
   {
-    ownerId: { type: String },
+    ownerId: { type: String, required: true },
     name: { type: String, required: true, trim: true },
     notes: { type: String, trim: true },
     exercises: { type: [WorkoutExerciseSchema], default: [] },

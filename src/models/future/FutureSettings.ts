@@ -11,7 +11,7 @@ export interface IFutureSettings extends Document {
 
 const FutureSettingsSchema = new Schema<IFutureSettings>(
   {
-    ownerId: { type: String },
+    ownerId: { type: String, required: true },
     key: { type: String, required: true, default: SETTINGS_RECORD_KEY },
     annualSalary: { type: Number, min: 1 },
     commuteDestination: { type: String, trim: true },

@@ -1,7 +1,7 @@
 import { MirageError, mirageRequest } from "@/lib/edgectl/server/client";
 import { holdApproval } from "@/lib/edgectl/server/approvals";
 import { buildApproval } from "@/lib/edgectl/server/edgecert";
-import { forward, invalid, refuseCrossSite } from "@/lib/edgectl/server/respond";
+import { adminOnly, forward, invalid, refuseCrossSite } from "@/lib/edgectl/server/respond";
 import { dependencyProposalSchema, pathId } from "@/lib/edgectl/validators";
 import type { PreparedApproval } from "@/types/edgectl/api";
 
@@ -9,6 +9,8 @@ import type { PreparedApproval } from "@/types/edgectl/api";
 // the operator must confirm (the proposal and the payload digest). Nothing is signed. The payload
 // stays on this server; the browser gets only its digest.
 export async function POST(request: Request, ctx: { params: Promise<{ proposalId: string }> }) {
+  const denied = await adminOnly(request);
+  if (denied) return denied;
   const refused = refuseCrossSite(request, { body: false });
   if (refused) return refused;
   const id = pathId.safeParse((await ctx.params).proposalId);

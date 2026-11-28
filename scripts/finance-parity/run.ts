@@ -5,9 +5,13 @@
 //   … run.ts check --base http://localhost:3032 [--golden scripts/finance-parity/golden/transcript.json]
 //
 // The server must be on an empty parity database (see reset-db.mjs) and on a port in 3031–3036.
+//
+// Every module route needs a session: the runner first signs in as a parity admin it creates in
+// tracker_parity (scripts/parity-auth.ts), so the server must be on that database.
 
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
+import { signInForParity } from "../parity-auth";
 import { buildScenario, type Step } from "./scenario";
 import { compareTranscripts, createNormalizer, dayOrderConflicts, daysOf, substitute, tieChecks, type CreatedTx, type Transcript, type TranscriptStep } from "./normalize";
 
@@ -51,10 +55,13 @@ function checkBase(base: string | undefined): string {
   return url.origin;
 }
 
+// The session cookie and Origin from signInForParity, sent with every request once runScenario has signed in
+let signedIn: Record<string, string> = {};
+
 async function request(base: string, method: string, path: string, init: { body?: string } = {}) {
   const res = await fetch(base + path, {
     method,
-    headers: init.body !== undefined ? { "content-type": "application/json" } : undefined,
+    headers: init.body !== undefined ? { ...signedIn, "content-type": "application/json" } : signedIn,
     body: init.body,
   });
   const text = await res.text();
@@ -112,6 +119,7 @@ async function runScenario(base: string, mode: "capture" | "check"): Promise<{ t
   const startUtc = utcDate(started);
   const steps = buildScenario(today);
 
+  signedIn = (await signInForParity(base)).headers;
   await probeEmpty(base);
 
   const saved: Record<string, string> = {};

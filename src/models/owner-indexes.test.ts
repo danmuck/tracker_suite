@@ -18,12 +18,12 @@ test("every store collection is covered", () => {
 });
 
 for (const [name, model] of Object.entries(MODELS)) {
-  test(`${name}: optional string ownerId, owner-first indexes, no path-level unique`, () => {
+  test(`${name}: required string ownerId, owner-first indexes, no path-level unique`, () => {
     const { schema } = model;
     const owner = schema.path("ownerId");
     assert.ok(owner, "ownerId path exists");
     assert.equal(owner.instance, "String");
-    assert.ok(!owner.isRequired, "ownerId is not required");
+    assert.ok(owner.isRequired, "ownerId is required");
 
     const indexes = schema.indexes();
     assert.ok(indexes.length > 0, "at least one index");

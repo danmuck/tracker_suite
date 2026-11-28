@@ -12,7 +12,7 @@ export interface ICategory extends Document {
 
 const CategorySchema = new Schema<ICategory>(
   {
-    ownerId: { type: String },
+    ownerId: { type: String, required: true },
     name: { type: String, required: true, trim: true, lowercase: true },
     color: { type: String, required: true },
     icon: { type: String, required: true },

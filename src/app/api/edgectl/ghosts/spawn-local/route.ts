@@ -1,6 +1,6 @@
 import { MirageError, mirageRequest } from "@/lib/edgectl/server/client";
 import { issueGhostCertificate } from "@/lib/edgectl/server/edgecert";
-import { forward, invalid, readJson, refuseCrossSite } from "@/lib/edgectl/server/respond";
+import { adminOnly, forward, invalid, readJson, refuseCrossSite } from "@/lib/edgectl/server/respond";
 import { childGhostId, localGhostId } from "@/lib/edgectl/local-ghost";
 import { addGhostSchema, ghostsSchema, principalId, spawnResultSchema } from "@/lib/edgectl/validators";
 
@@ -8,6 +8,8 @@ import { addGhostSchema, ghostsSchema, principalId, spawnResultSchema } from "@/
 // to spawn it. The certificate id must be "<local ghost id>.<target_name>"; the local Ghost is
 // worked out here from Mirage's own list, never taken from the browser. Not idempotent: never retried.
 export async function POST(request: Request) {
+  const denied = await adminOnly(request);
+  if (denied) return denied;
   const refused = refuseCrossSite(request, { body: true });
   if (refused) return refused;
   const body = addGhostSchema.safeParse(await readJson(request));

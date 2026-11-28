@@ -34,7 +34,7 @@ const LoggedExerciseSchema = new Schema(
 
 const WorkoutLogSchema = new Schema<IWorkoutLog>(
   {
-    ownerId: { type: String },
+    ownerId: { type: String, required: true },
     date: { type: String, required: true, match: /^\d{4}-\d{2}-\d{2}$/ },
     workoutId: { type: Schema.Types.ObjectId, ref: "Workout" },
     name: { type: String, required: true, trim: true },

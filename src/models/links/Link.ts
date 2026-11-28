@@ -12,7 +12,7 @@ export interface ILink extends Document {
 
 const LinkSchema = new Schema<ILink>(
   {
-    ownerId: { type: String },
+    ownerId: { type: String, required: true },
     groupId: { type: Schema.Types.ObjectId, ref: "LinkGroup", required: true },
     name: { type: String, required: true, trim: true },
     url: { type: String, required: true, trim: true },

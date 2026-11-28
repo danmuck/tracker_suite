@@ -15,7 +15,7 @@ export interface IRunLog extends Document {
 
 const RunLogSchema = new Schema<IRunLog>(
   {
-    ownerId: { type: String },
+    ownerId: { type: String, required: true },
     date: { type: String, required: true, match: /^\d{4}-\d{2}-\d{2}$/ },
     distance: { type: Number, required: true, min: 0 },
     durationSeconds: { type: Number, required: true, min: 1 },

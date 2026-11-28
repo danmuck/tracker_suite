@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { BrowserStore } from "@/lib/data/browser-store";
 import { dispatch } from "@/lib/data/dispatch";
+import { ConflictError, type BaseDoc, type Collection, type CollectionName, type Store } from "@/lib/data/store";
 import { memoryStorage } from "@/lib/data/test-helpers";
 import type { Listing, Tour } from "@/types/future/apartments";
 import { futureRoutes } from "./routes";
@@ -78,4 +79,31 @@ test("validation is 400; unknown and malformed ids are 404", async () => {
     assert.deepEqual(await call("DELETE", `/api/future/listings/${id}`), { status: 404, body: { error: "Listing not found" } });
     assert.deepEqual(await call("DELETE", `/api/future/tours/${id}`), { status: 404, body: { error: "Tour not found" } });
   }
+});
+
+/** A store whose first upsert on `name` loses a race: it throws ConflictError, as a parallel first save would. */
+function firstUpsertConflicts(inner: Store, name: CollectionName): Store {
+  let thrown = false;
+  return {
+    collection<T extends BaseDoc>(n: CollectionName): Collection<T> {
+      const c = inner.collection<T>(n);
+      if (n !== name) return c;
+      const wrapped: Collection<T> = Object.create(c);
+      wrapped.updateOne = (filter, update, options) => {
+        if (options?.upsert && !thrown) {
+          thrown = true;
+          return Promise.reject(new ConflictError(name, "key"));
+        }
+        return c.updateOne(filter, update, options);
+      };
+      return wrapped;
+    },
+  };
+}
+
+test("settings: a first save that loses the create race retries once and saves", async () => {
+  const racing = firstUpsertConflicts(store, "futureSettings");
+  const res = await dispatch(futureRoutes, racing, "PUT", "/api/future/settings", { annualSalary: 9000000 });
+  assert.deepEqual(res, { status: 200, body: { annualSalary: 9000000, commuteDestination: undefined } });
+  assert.equal(await store.collection("futureSettings").count(), 1);
 });

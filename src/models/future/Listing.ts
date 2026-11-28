@@ -31,7 +31,7 @@ export interface IListing extends Document {
 
 const ListingSchema = new Schema<IListing>(
   {
-    ownerId: { type: String },
+    ownerId: { type: String, required: true },
     name: { type: String, required: true, trim: true },
     city: { type: String, required: true, trim: true },
     rent: { type: Number, required: true, min: 1 },

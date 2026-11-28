@@ -28,7 +28,7 @@ export interface IAccount extends Document {
 
 const AccountSchema = new Schema<IAccount>(
   {
-    ownerId: { type: String },
+    ownerId: { type: String, required: true },
     name: { type: String, required: true, trim: true },
     type: { type: String, required: true, enum: ["bank", "credit_card", "debt"] },
     balance: { type: Number, default: 0 },

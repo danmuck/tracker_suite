@@ -14,7 +14,7 @@ export interface IShoppingItem extends Document {
 
 const ShoppingItemSchema = new Schema<IShoppingItem>(
   {
-    ownerId: { type: String },
+    ownerId: { type: String, required: true },
     name: { type: String, required: true, trim: true },
     quantity: { type: Number, min: 0 },
     unit: { type: String, trim: true },

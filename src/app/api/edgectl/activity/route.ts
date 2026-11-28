@@ -1,9 +1,11 @@
 import { mirageRequest } from "@/lib/edgectl/server/client";
-import { forward, invalid } from "@/lib/edgectl/server/respond";
+import { adminOnly, forward, invalid } from "@/lib/edgectl/server/respond";
 import { activityKindSchema, activitySchema, reportLimitSchema } from "@/lib/edgectl/validators";
 
 // Mirage's recent audit and custody records (in memory, oldest first, empty after a Mirage restart).
 export async function GET(request: Request) {
+  const denied = await adminOnly(request);
+  if (denied) return denied;
   const params = new URL(request.url).searchParams;
   const rawLimit = params.get("limit");
   const limit = rawLimit === null ? undefined : reportLimitSchema.safeParse(rawLimit);
