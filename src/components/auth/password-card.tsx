@@ -16,13 +16,17 @@ export function PasswordCard({ email }: { email: string }) {
   const [currentPassword, setCurrentPassword] = useState("");
   // A new key draws a fresh, empty form after a change.
   const [formKey, setFormKey] = useState(0);
+  const [saving, setSaving] = useState(false);
 
   async function submit(password: string) {
+    setSaving(true);
     try {
       await withReauth(() => changePassword({ currentPassword, password }));
     } catch (err) {
       if (err instanceof ReauthCancelled) return;
       throw err;
+    } finally {
+      setSaving(false);
     }
     setCurrentPassword("");
     setFormKey((k) => k + 1);
@@ -51,6 +55,7 @@ export function PasswordCard({ email }: { email: string }) {
                 autoComplete="current-password"
                 value={currentPassword}
                 onChange={(e) => setCurrentPassword(e.target.value)}
+                disabled={saving}
               />
             </div>
           }

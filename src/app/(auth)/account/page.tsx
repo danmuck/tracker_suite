@@ -22,8 +22,12 @@ function Account() {
     if (user === null) window.location.replace("/login?next=" + encodeURIComponent("/account"));
   }, [user]);
 
-  if (error) return <ServerUnreachable onRetry={() => void mutate()} />;
-  if (!user) return <Skeleton className="h-96 w-full" />;
+  // An error matters only before anything has loaded: a failed revalidation (say on refocus) keeps
+  // the person and must never unmount a card showing new recovery codes or a one-time link.
+  if (!user) {
+    if (error) return <ServerUnreachable onRetry={() => void mutate()} />;
+    return <Skeleton className="h-96 w-full" />;
+  }
 
   const isAdmin = user.role === "admin";
   return (

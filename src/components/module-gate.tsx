@@ -54,8 +54,7 @@ export function ModuleGate({ children }: { children: React.ReactNode }) {
     );
   }
   // A module for admins: wait for the session rather than flash the page or the refusal
-  if (sessionError) return <ServerUnreachable onRetry={() => void retrySession()} />;
-  if (user === undefined) return null;
+  if (user === undefined) return sessionError ? <ServerUnreachable onRetry={() => void retrySession()} /> : null;
   return (
     <EmptyState
       icon={Lock}

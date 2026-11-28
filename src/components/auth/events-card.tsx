@@ -5,12 +5,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Skeleton } from "@/components/ui/skeleton";
 import { failureMessage } from "@/components/auth/go-to";
 import { useAuthEvents } from "@/hooks/auth/use-account";
-
-/** "sign_in_failed" reads as "Sign in failed". */
-const kindLabel = (kind: string) => {
-  const words = kind.replace(/_/g, " ");
-  return words.charAt(0).toUpperCase() + words.slice(1);
-};
+import { eventLabel } from "@/lib/auth/event-labels";
 
 export function EventsCard() {
   const { events, isLoading, error } = useAuthEvents();
@@ -33,7 +28,7 @@ export function EventsCard() {
             {events.map((event, i) => (
               <li key={`${event.at}-${i}`} className="flex items-baseline gap-3 py-1.5 text-sm">
                 <span className="min-w-0 flex-1 truncate">
-                  {kindLabel(event.kind)}
+                  {eventLabel(event.kind)}
                   {event.email && <span className="text-muted-foreground">, {event.email}</span>}
                 </span>
                 <span className="text-muted-foreground shrink-0 text-xs" title={event.address}>

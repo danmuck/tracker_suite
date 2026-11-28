@@ -19,7 +19,8 @@ function SignIn() {
     if (user) goTo(next);
   }, [user, next]);
 
-  if (error) return <ServerUnreachable onRetry={() => mutate()} />;
+  // Only before the session has ever loaded: a failed revalidation keeps what is on screen
+  if (user === undefined && error) return <ServerUnreachable onRetry={() => mutate()} />;
   if (user !== null) return <Skeleton className="h-64 w-full" />;
   return <SignInForm next={next} />;
 }

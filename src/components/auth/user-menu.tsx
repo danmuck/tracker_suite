@@ -1,7 +1,8 @@
 "use client";
 
+import { Suspense } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { CircleUser, LogOut, UserCog } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -16,6 +17,7 @@ import {
 import { failureMessage, goTo } from "@/components/auth/go-to";
 import { signOut } from "@/hooks/auth/use-account";
 import { useSession } from "@/hooks/auth/use-session";
+import { signInHref } from "@/lib/auth/next-path";
 import { IS_DEMO } from "@/lib/data/mode";
 import { RequestError } from "@/lib/data/request-error";
 
@@ -32,6 +34,18 @@ async function handleSignOut() {
   goTo("/");
 }
 
+const signInClass = "text-muted-foreground hover:text-foreground text-sm transition-colors";
+
+/** Back to this page after signing in. Reads the query, so it renders inside Suspense. */
+function SignInLink({ pathname }: { pathname: string }) {
+  const search = useSearchParams().toString();
+  return (
+    <Link href={signInHref(pathname, search ? `?${search}` : "")} className={signInClass}>
+      Sign in
+    </Link>
+  );
+}
+
 /** The signed-in person's menu in the nav bar, or a "Sign in" link. Nothing in the demo. */
 export function UserMenu() {
   const pathname = usePathname();
@@ -42,9 +56,15 @@ export function UserMenu() {
   if (user === null) {
     if (pathname === "/login") return null;
     return (
-      <Link href="/login" className="text-muted-foreground hover:text-foreground text-sm transition-colors">
-        Sign in
-      </Link>
+      <Suspense
+        fallback={
+          <Link href={signInHref(pathname, "")} className={signInClass}>
+            Sign in
+          </Link>
+        }
+      >
+        <SignInLink pathname={pathname} />
+      </Suspense>
     );
   }
 
