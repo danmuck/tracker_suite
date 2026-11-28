@@ -4,7 +4,7 @@ import { sessionProblem, type Session } from "./guard-rules";
 
 const NOW = new Date("2026-11-28T12:00:00Z");
 function session(role: "admin" | "member", reauthAt?: Date): Session {
-  return { id: "s1", user: { id: "u1", email: "a@b.test", name: "A", role }, reauthAt };
+  return { id: "s1", user: { id: "u1", email: "a@b.test", name: "A", role }, createdAt: new Date(0), reauthAt };
 }
 
 test("a route that needs nothing never refuses", () => {

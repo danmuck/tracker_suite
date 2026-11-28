@@ -61,6 +61,7 @@ export async function readSession(request: Request, now: Date): Promise<Session 
   return {
     id: String(stored._id),
     user: { id: String(user._id), email: user.email, name: user.name, role: user.role },
+    createdAt: stored.createdAt,
     reauthAt: stored.reauthAt ?? undefined,
   };
 }

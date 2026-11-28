@@ -3,7 +3,7 @@ import AuthSession from "@/models/auth/AuthSession";
 import AuthToken from "@/models/auth/AuthToken";
 import AuthUser from "@/models/auth/AuthUser";
 import { passwordProblem } from "../password-rules";
-import { NOT_FOUND, refuse, weakPassword, type Outcome } from "./account-rules";
+import { NOT_FOUND, SIGN_IN_REQUIRED, refuse, weakPassword, type Outcome } from "./account-rules";
 import { recordEvent } from "./events";
 import type { Session } from "./guard-rules";
 import { dummyHash, hashPassword, verifyPassword } from "./password";
@@ -65,11 +65,21 @@ export async function changePassword(
   });
 }
 
-/** Replaces every recovery code with a new set, shown once. */
+/**
+ * Replaces every recovery code with a new set, shown once. Only while the password is the one this
+ * session began with: a request that passed the guard before a password change must not overwrite
+ * the codes that change wrote (and hand a valid set to whoever knew the old password).
+ */
 export async function regenerateCodes(request: Request, session: Session): Promise<Outcome<{ codes: string[] }>> {
   const { codes, stored } = newCodeSet();
-  const written = await AuthUser.updateOne({ _id: session.user.id }, { $set: { recoveryCodes: stored } });
-  if (written.matchedCount !== 1) return refuse(NOT_FOUND);
+  const written = await AuthUser.updateOne(
+    {
+      _id: session.user.id,
+      $or: [{ passwordChangedAt: { $exists: false } }, { passwordChangedAt: { $lte: session.createdAt } }],
+    },
+    { $set: { recoveryCodes: stored } },
+  );
+  if (written.matchedCount !== 1) return refuse(SIGN_IN_REQUIRED);
   await recordEvent("recovery_codes_regenerated", request, { userId: session.user.id, email: session.user.email });
   return { kind: "ok", codes };
 }

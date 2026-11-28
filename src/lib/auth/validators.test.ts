@@ -8,6 +8,7 @@ import {
   recoverSchema,
   resetCreateSchema,
   resetUseSchema,
+  emailAddressProblem,
   signInSchema,
 } from "./validators";
 
@@ -80,19 +81,30 @@ test("reset create: a person id is required and bounded", () => {
   assert.equal(resetCreateSchema.safeParse({ userId: long(65) }).success, false);
 });
 
-test("every email field must be an email address, checked after trimming and lowercasing", () => {
-  const withEmail = (email: string) => [
-    signInSchema.safeParse({ email, password: "x" }),
-    inviteCreateSchema.safeParse({ email, name: "Ann" }),
-    recoverSchema.safeParse({ email, code: "c", password: "x" }),
-  ];
-  for (const bad of ["dan", "dan@", "@example.com", "dan@example", "dan @example.com", "dan@exa mple.com", "a@b.c"]) {
-    for (const r of withEmail(bad)) assert.equal(r.success, false, `${JSON.stringify(bad)} passed`);
+test("a new address (invite) must be an email address, checked after trimming and lowercasing", () => {
+  for (const bad of ["dan", "dan@", "@example.com", "dan@example", "dan @example.com", "dan@exa mple.com", "a@b.c", "admin@localhost"]) {
+    assert.equal(inviteCreateSchema.safeParse({ email: bad, name: "Ann" }).success, false, `${JSON.stringify(bad)} passed`);
+    assert.equal(emailAddressProblem(bad), "Enter a valid email address", `${JSON.stringify(bad)} has no problem`);
   }
   for (const good of ["dan@example.com", "  Dan.Muck+x@Example.CO.uk  "]) {
-    for (const r of withEmail(good)) assert.equal(r.success, true, `${JSON.stringify(good)} failed`);
+    assert.equal(inviteCreateSchema.safeParse({ email: good, name: "Ann" }).success, true, `${JSON.stringify(good)} failed`);
+    assert.equal(emailAddressProblem(good), null, `${JSON.stringify(good)} has a problem`);
   }
-  const refused = signInSchema.safeParse({ email: "not an email", password: "x" });
+  assert.equal(emailAddressProblem(""), "Enter a valid email address");
+  assert.equal(emailAddressProblem(`${long(243)}@example.com`), "Enter a valid email address");
+  const refused = inviteCreateSchema.safeParse({ email: "not an email", name: "Ann" });
   assert.equal(refused.success, false);
   if (!refused.success) assert.equal(refused.error.issues[0]?.message, "Enter a valid email address");
+});
+
+test("sign-in and recover only look an address up: any stored form passes, even one invite would refuse", () => {
+  for (const email of ["admin@localhost", "dan", " Admin@LOCALHOST "]) {
+    assert.equal(signInSchema.safeParse({ email, password: "x" }).success, true, `sign-in refused ${JSON.stringify(email)}`);
+    assert.equal(recoverSchema.safeParse({ email, code: "c", password: "x" }).success, true, `recover refused ${JSON.stringify(email)}`);
+  }
+  assert.equal(signInSchema.parse({ email: " Admin@LOCALHOST ", password: "x" }).email, "admin@localhost");
+  for (const email of ["", "   ", `${long(243)}@example.com`]) {
+    assert.equal(signInSchema.safeParse({ email, password: "x" }).success, false, `sign-in passed ${JSON.stringify(email)}`);
+    assert.equal(recoverSchema.safeParse({ email, code: "c", password: "x" }).success, false, `recover passed ${JSON.stringify(email)}`);
+  }
 });

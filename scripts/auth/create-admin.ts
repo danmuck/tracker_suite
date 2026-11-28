@@ -9,6 +9,7 @@
 import mongoose from "mongoose";
 import AuthUser from "@/models/auth/AuthUser";
 import { confirmedPasswordProblem } from "@/lib/auth/password-rules";
+import { emailAddressProblem } from "@/lib/auth/validators";
 import { hashPassword } from "@/lib/auth/server/password";
 import { generateRecoveryCodes } from "@/lib/auth/server/recovery-codes";
 import { flagValue, parseTarget } from "@/lib/auth/server/script-target";
@@ -20,6 +21,9 @@ async function main() {
   const email = flagValue(target.rest, "--email")?.trim().toLowerCase();
   const name = flagValue(target.rest, "--name")?.trim();
   if (!email || !name) throw new Error("--email and --name are required");
+  // The same rule as an invite: a new account's address is always an email address
+  const emailProblem = emailAddressProblem(email);
+  if (emailProblem) throw new Error(`Refusing --email: ${emailProblem}`);
   if (!process.stdin.isTTY) throw new Error("Refusing: stdin is not a terminal, so the password cannot be read safely. Run this in a terminal.");
 
   await connectTo(target);

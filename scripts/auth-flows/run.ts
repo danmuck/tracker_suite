@@ -785,7 +785,7 @@ async function main(): Promise<void> {
     expectStatus(await moduleGet(adminJar), 200, "the admin's current session");
   });
 
-  await check("11b. a session created before the person's passwordChangedAt answers 401", async () => {
+  await check("11b. a session created before the person's passwordChangedAt answers 401; one created at that moment still works, codes included", async () => {
     const person = await insertUser("stale@authflows.test", "Stale", "member");
     const jar: Jar = { cookie: null };
     expectStatus(await signIn(person, newAddress(), jar), 200, "sign-in");
@@ -796,6 +796,14 @@ async function main(): Promise<void> {
     assert.deepEqual((await f.send("GET", "/api/auth/session", { jar })).body, { user: null }, "GET /api/auth/session still names the person");
     await AuthUser.collection.updateOne(userFilter, { $set: { passwordChangedAt: new Date(Date.now() - 60 * 60 * 1000) } });
     expectStatus(await moduleGet(jar), 200, "the session once passwordChangedAt is before it again");
+    // At the session's own millisecond both the session and a codes write stay good (the write is
+    // conditional on the password not having changed since the session began).
+    const began = (await sessionOf(jar))!.createdAt;
+    await AuthUser.collection.updateOne(userFilter, { $set: { passwordChangedAt: began } });
+    expectStatus(await moduleGet(jar), 200, "the session when passwordChangedAt is its createdAt");
+    const codes = await f.send("POST", "/api/auth/recovery-codes", { jar, addr: newAddress() });
+    expectStatus(codes, 200, "new recovery codes when passwordChangedAt is the session's createdAt");
+    codesAsSecrets(codes.body.codes as string[], "stale person regenerated");
   });
 
   // ---- 12

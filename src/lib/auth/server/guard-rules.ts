@@ -2,7 +2,8 @@
 import { isRecent } from "./session-rules";
 
 export type SessionUser = { id: string; email: string; name: string; role: "admin" | "member" };
-export type Session = { id: string; user: SessionUser; reauthAt?: Date };
+/** `createdAt` is when the session began (writes that must not outlive a password change compare it). */
+export type Session = { id: string; user: SessionUser; createdAt: Date; reauthAt?: Date };
 export type Need = { session?: true; admin?: true; recent?: true; body?: boolean };
 
 /** The refusal for a request that needs more than its session has, or null when it may go on. */

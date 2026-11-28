@@ -4,7 +4,7 @@ export const INVITE_MS = 72 * 60 * 60 * 1000;
 export const RESET_MS = 60 * 60 * 1000;
 
 /** An expected refusal: the status and message the route sends. */
-export type Refusal = { status: 400 | 404 | 409; error: string };
+export type Refusal = { status: 400 | 401 | 404 | 409; error: string };
 
 /** What an account operation returns: its result, a throttle refusal, or an expected refusal. */
 export type Outcome<T extends object = object> =
@@ -15,6 +15,8 @@ export type Outcome<T extends object = object> =
 export const INVALID_LINK: Refusal = { status: 400, error: "This link is not valid or has expired" };
 export const CODE_MISMATCH: Refusal = { status: 400, error: "That email and code do not match" };
 export const NOT_FOUND: Refusal = { status: 404, error: "Not found" };
+/** The session is no longer good for this (its password changed after it began): as if signed out. */
+export const SIGN_IN_REQUIRED: Refusal = { status: 401, error: "Sign in required" };
 
 export function refuse(refusal: Refusal): { kind: "refused" } & Refusal {
   return { kind: "refused", ...refusal };
