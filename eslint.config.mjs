@@ -32,6 +32,7 @@ const BROWSER_REACHABLE = [
   "src/components/**",
   "src/app/(app)/**",
   "src/app/(site)/**",
+  "src/app/(auth)/**",
   ...CONVERTED_MODULES.map((id) => `src/lib/${id}/**`),
 ];
 // The server-only modules and their tests (which import them directly) are exempt.
