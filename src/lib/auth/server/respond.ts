@@ -1,5 +1,6 @@
 // Helpers every auth route and serve() share: a no-store JSON response and the route guard.
 import { NextResponse } from "next/server";
+import type { ZodType } from "zod";
 import { connectDB } from "@/lib/db";
 import { serverGuard } from "@/lib/data/dispatch";
 import { readSessionCookie } from "./cookie";
@@ -42,4 +43,33 @@ export async function guard(request: Request, need: Need): Promise<{ session: Se
   const refusal = sessionProblem(session, need, now);
   if (refusal) return json(refusal.body, refusal.status);
   return { session };
+}
+
+/** The JSON body parsed with a schema: its data, or the 400 to send (first issue's message). */
+export async function parseBody<T>(request: Request, schema: ZodType<T>): Promise<{ data: T } | NextResponse> {
+  let raw: unknown;
+  try {
+    raw = await request.json();
+  } catch {
+    return json({ error: "Invalid request" }, 400);
+  }
+  const parsed = schema.safeParse(raw);
+  if (!parsed.success) return json({ error: parsed.error.issues[0]?.message ?? "Invalid request" }, 400);
+  return { data: parsed.data };
+}
+
+/** The 429 for a throttled attempt. */
+export function throttled(retryAfterSeconds: number): NextResponse {
+  return json({ error: "Too many attempts. Try again later." }, 429, { "Retry-After": String(retryAfterSeconds) });
+}
+
+/** The one 401 for every sign-in or reauth failure: unknown email, wrong password, disabled. */
+export function credentialsRefused(): NextResponse {
+  return json({ error: "Email or password is incorrect" }, 401);
+}
+
+/** The 500 for an unexpected failure; the cause is not echoed. */
+export function failed(error: unknown): NextResponse {
+  console.error(`auth route failed: ${error instanceof Error ? error.name : "unknown"}`);
+  return json({ error: "Something went wrong" }, 500);
 }

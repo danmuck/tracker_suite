@@ -5,6 +5,7 @@ import { clientAddress } from "./client-address";
 export type AuthEventKind =
   | "sign_in"
   | "sign_in_failed"
+  | "reauth_failed"
   | "sign_out"
   | "recovery"
   | "recovery_failed"
