@@ -50,3 +50,11 @@ test("a full-width password verifies against its ASCII form", async () => {
   assert.equal(await verifyPassword(await hashPassword(fullWidth), ascii), true);
   assert.equal(await verifyPassword(await hashPassword(ascii), fullWidth), true);
 });
+
+test("input over 512 characters is refused before hashing", async () => {
+  const long = "a".repeat(513);
+  await assert.rejects(() => hashPassword(long), /too long/);
+  const hash = await hashPassword(PASSWORD);
+  assert.equal(await verifyPassword(hash, long), false);
+  assert.ok(await hashPassword("a".repeat(512)));
+});
