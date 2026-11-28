@@ -17,11 +17,16 @@ import { ConflictError } from "./store";
 
 type RouteContext = { params: Promise<Record<string, string>> };
 
-/** A refusal sent before the handler runs (401, 403, 415): never cached. */
-function refuse(status: number, error: string): NextResponse {
-  const response = NextResponse.json({ error }, { status });
+/** Every answer is one person's data (or a refusal): never cached, by the browser or anything between. */
+function answer(body: unknown, status: number): NextResponse {
+  const response = NextResponse.json(body, { status });
   response.headers.set("Cache-Control", "no-store");
   return response;
+}
+
+/** A refusal sent before the handler runs (401, 403, 415). */
+function refuse(status: number, error: string): NextResponse {
+  return answer({ error }, status);
 }
 
 /** A body is declared when the request names a Content-Type or a non-zero Content-Length. */
@@ -43,7 +48,7 @@ export function serve(method: Method, path: string) {
   if (!route) throw new Error(`No route defined for ${method} ${path}`);
 
   return async (request: Request, ctx: RouteContext): Promise<Response> => {
-    const respond = (result: ApiResult) => NextResponse.json(result.body, { status: result.status });
+    const respond = (result: ApiResult) => answer(result.body, result.status);
 
     const guarded = serverGuard(process.env.NEXT_PUBLIC_DEMO === "1");
     if (guarded) return respond(guarded);
