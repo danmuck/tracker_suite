@@ -15,7 +15,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { reauth } from "@/hooks/auth/use-account";
 import { RequestError } from "@/lib/data/request-error";
-import { failureMessage } from "@/components/auth/go-to";
+import { failureMessage, goTo, isSignedOut } from "@/components/auth/go-to";
+import { signInHref } from "@/lib/auth/next-path";
 
 /** Thrown by `withReauth` when the person closes the password dialog instead of confirming. */
 export class ReauthCancelled extends Error {
@@ -24,9 +25,18 @@ export class ReauthCancelled extends Error {
   }
 }
 
-/** The message for a failed account call, or null when the person cancelled the password dialog. */
+/**
+ * The message for a failed account call, or null when there is nothing to show: the person
+ * cancelled the password dialog, or the session is gone and the page is on its way to sign-in
+ * (back to /account afterwards).
+ */
 export function actionFailure(err: unknown): string | null {
-  return err instanceof ReauthCancelled ? null : failureMessage(err);
+  if (err instanceof ReauthCancelled) return null;
+  if (isSignedOut(err)) {
+    goTo(signInHref("/account", ""));
+    return null;
+  }
+  return failureMessage(err);
 }
 
 type WithReauth = <T>(call: () => Promise<T>) => Promise<T>;

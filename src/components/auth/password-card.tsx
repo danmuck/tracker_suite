@@ -6,7 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NewPasswordForm } from "@/components/auth/new-password-form";
-import { ReauthCancelled, useReauth } from "@/components/auth/reauth-dialog";
+import { actionFailure, useReauth } from "@/components/auth/reauth-dialog";
 import { RecoveryCodesPanel } from "@/components/auth/recovery-codes-panel";
 import { changePassword, useSessions } from "@/hooks/auth/use-account";
 
@@ -27,7 +27,8 @@ export function PasswordCard({ email }: { email: string }) {
     try {
       result = await withReauth(() => changePassword({ currentPassword, password }));
     } catch (err) {
-      if (err instanceof ReauthCancelled) return;
+      // Cancelled, or signed out (on the way to sign-in): nothing to show. Otherwise the form shows it.
+      if (actionFailure(err) === null) return;
       throw err;
     } finally {
       setSaving(false);

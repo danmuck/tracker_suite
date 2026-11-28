@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { RequestError } from "@/lib/data/request-error";
-import { failureMessage, isInvalidLink } from "./go-to";
+import { failureMessage, isInvalidLink, isSignedOut } from "./go-to";
 
 const UNREACHABLE = "Could not reach the server. Try again.";
 
@@ -43,4 +43,13 @@ test("only the fixed 400 marks an invite or reset link as not valid", () => {
   assert.equal(isInvalidLink(new RequestError("Use at least 12 characters", 400)), false);
   assert.equal(isInvalidLink(new RequestError("This link is not valid or has expired", 500)), false);
   assert.equal(isInvalidLink(new Error("This link is not valid or has expired")), false);
+});
+
+test("only a 401 Sign in required means the session is gone", () => {
+  assert.equal(isSignedOut(new RequestError("Sign in required", 401)), true);
+  // a wrong password is a 401 too, but the session is still there
+  assert.equal(isSignedOut(new RequestError("Email or password is incorrect", 401)), false);
+  assert.equal(isSignedOut(new RequestError("Confirm your password to continue", 403, "reauth")), false);
+  assert.equal(isSignedOut(new RequestError("Something went wrong", 500)), false);
+  assert.equal(isSignedOut(new TypeError("Failed to fetch")), false);
 });

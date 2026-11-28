@@ -22,6 +22,13 @@ export function failureMessage(err: unknown): string {
   return err.message;
 }
 
+const SIGN_IN_REQUIRED = "Sign in required";
+
+/** Whether a request was refused because the session is gone (ended, expired, or the person disabled). */
+export function isSignedOut(err: unknown): boolean {
+  return err instanceof RequestError && err.status === 401 && err.message === SIGN_IN_REQUIRED;
+}
+
 export const INVALID_LINK_MESSAGE = "This link is not valid or has expired";
 
 /** Whether an invite or reset link was refused as unknown, used or expired. */
