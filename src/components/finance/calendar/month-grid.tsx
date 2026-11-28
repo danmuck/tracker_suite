@@ -106,7 +106,7 @@ export function MonthGrid({ month, days, weekEnds, today, onSelect }: MonthGridP
                   className={cn(
                     "flex min-h-16 min-w-0 flex-col gap-1 p-1 text-left transition-colors hover:bg-accent/50 focus-visible:bg-accent/50 focus-visible:outline-none sm:min-h-28 sm:p-1.5",
                     edge,
-                    isToday && "bg-primary/5 ring-2 ring-inset ring-primary"
+                    isToday && "bg-primary/5 ring-1 ring-inset ring-primary/40"
                   )}
                 >
                   <span
