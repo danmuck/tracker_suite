@@ -315,7 +315,12 @@ export const updateTransaction: Handler = async ({ store, params, body, now }) =
     // T15
     [sourceAccount, destAccount] = await Promise.all([findAccount(acc, validated.accountId), findAccount(acc, toAccountId)]);
     if (!sourceAccount || !destAccount) return fail(400, "Source or destination account not found");
-  } else if (validated.type !== "transfer" && !(await findAccount(acc, validated.accountId))) {
+  } else if (validated.type === "transfer") {
+    // A recurring transfer moves no balance now, but its rule will: both ends must be this owner's.
+    assertId(toAccountId);
+    const [source, dest] = await Promise.all([findAccount(acc, validated.accountId), findAccount(acc, toAccountId)]);
+    if (!source || !dest) return fail(400, "Source or destination account not found");
+  } else if (!(await findAccount(acc, validated.accountId))) {
     // As on create: a debit or credit is never moved onto an unknown (or another owner's) account.
     return fail(400, "Account not found");
   }

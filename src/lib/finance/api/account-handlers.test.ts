@@ -62,13 +62,32 @@ test("the loan disbursement is dated the local calendar day, west and east of UT
   });
 });
 
+test("a PUT linking an account the owner does not have is the 400 and changes nothing; an own account links", async () => {
+  const bank = await acct({ name: "Bank", type: "bank", balance: 100 });
+  const loan = await acct({ name: "Loan", type: "debt", balance: 50, isLoan: true });
+  const writes = t.writes("accounts");
+  assert.deepEqual(
+    await t.call("PUT", `/api/accounts/${loan._id}`, { name: "Loan", type: "debt", balance: 50, isLoan: true, linkedAccountId: "a".repeat(24) }),
+    { status: 400, body: { error: "Linked account not found" } },
+  );
+  assert.equal(t.writes("accounts"), writes);
+  assert.equal((await getAcct(loan._id)).linkedAccountId, undefined);
+  const linked = await t.call("PUT", `/api/accounts/${loan._id}`, { name: "Loan", type: "debt", balance: 50, isLoan: true, linkedAccountId: bank._id });
+  assert.equal(linked.status, 200);
+  assert.equal((linked.body as AccountDoc).linkedAccountId, bank._id);
+});
+
 test("a loan whose linked account is missing is refused before anything is created", async () => {
   const res = await t.call("POST", "/api/accounts", { name: "Orphan", type: "debt", balance: 50, isLoan: true, linkedAccountId: "a".repeat(24), depositFunds: true });
   assert.deepEqual(res, { status: 400, body: { error: "Linked account not found for loan disbursement" } });
   assert.equal(await accounts(t.store).count({ name: "Orphan" }), 0);
   assert.equal(await tx().count(), 0);
-  // Not asked to deposit: the link is not looked up, as before
-  assert.equal((await t.call("POST", "/api/accounts", { name: "Linked only", type: "debt", balance: 50, isLoan: true, linkedAccountId: "a".repeat(24) })).status, 201);
+  // Not asked to deposit: an account the owner does not have is still never linked
+  assert.deepEqual(
+    await t.call("POST", "/api/accounts", { name: "Linked only", type: "debt", balance: 50, isLoan: true, linkedAccountId: "a".repeat(24) }),
+    { status: 400, body: { error: "Linked account not found" } },
+  );
+  assert.equal(await accounts(t.store).count({ name: "Linked only" }), 0);
   assert.deepEqual(await t.call("POST", "/api/accounts", { name: "Bad", type: "debt", balance: 1, linkedAccountId: "abc" }), { status: 500, body: { error: "Failed to create account" } });
   assert.equal(await accounts(t.store).count({ name: "Bad" }), 0);
 });

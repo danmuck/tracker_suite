@@ -56,11 +56,12 @@ export const createAccount: Handler = async ({ store, body, now }) => {
   Object.assign(doc, planFieldsToDb(data).set);
 
   const acc = accounts(store);
-  // Loan disbursement, only when asked: the linked account is checked before anything is created
+  // Loan disbursement, only when asked. A linked account, asked to deposit or not, must be one of
+  // this owner's: it is checked before anything is created.
   const disburse = data.depositFunds === true && data.type === "debt" && data.isLoan === true && !!data.linkedAccountId;
-  if (disburse) {
-    const linkedAccount = await acc.findById(data.linkedAccountId as string); // A10
-    if (!linkedAccount) return fail(400, "Linked account not found for loan disbursement");
+  if (data.linkedAccountId !== undefined) {
+    const linkedAccount = await acc.findById(data.linkedAccountId); // A10
+    if (!linkedAccount) return fail(400, disburse ? "Linked account not found for loan disbursement" : "Linked account not found");
   }
 
   const account = await acc.insert(doc as Omit<AccountDoc, "_id" | "createdAt" | "updatedAt">);
@@ -117,7 +118,11 @@ export const updateAccount: Handler = async ({ store, params, body }) => {
 
   const data = parsed.data;
   const plan = planFieldsToDb(data);
-  if (data.linkedAccountId !== undefined) assertId(data.linkedAccountId);
+  if (data.linkedAccountId !== undefined) {
+    assertId(data.linkedAccountId);
+    // As on create: an account the owner does not have is never linked
+    if (!(await acc.findById(data.linkedAccountId))) return fail(400, "Linked account not found");
+  }
   const fields: Record<string, unknown> = {
     name: requiredText(data.name, "name"),
     type: data.type,
