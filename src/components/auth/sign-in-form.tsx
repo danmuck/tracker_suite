@@ -33,7 +33,7 @@ export function SignInForm({ next }: { next: string }) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
+    <form method="post" onSubmit={handleSubmit} className="space-y-4">
       <div className="space-y-1">
         <Label htmlFor="email">Email</Label>
         <Input

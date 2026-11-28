@@ -12,10 +12,14 @@ interface NewPasswordFormProps {
   submitLabel: string;
   /** Used only to refuse a password that contains the first part of the email address. */
   email?: string;
+  /** Fields shown above the new password, such as the current password */
+  leading?: React.ReactNode;
+  /** What is wrong with the leading fields, checked on submit before anything else */
+  leadingProblem?: () => string | null;
   onSubmit: (password: string) => Promise<void>;
 }
 
-export function NewPasswordForm({ submitLabel, email, onSubmit }: NewPasswordFormProps) {
+export function NewPasswordForm({ submitLabel, email, leading, leadingProblem, onSubmit }: NewPasswordFormProps) {
   const [password, setPassword] = useState("");
   const [repeat, setRepeat] = useState("");
   const [loading, setLoading] = useState(false);
@@ -26,6 +30,11 @@ export function NewPasswordForm({ submitLabel, email, onSubmit }: NewPasswordFor
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    const leadingError = leadingProblem?.() ?? null;
+    if (leadingError) {
+      setError(leadingError);
+      return;
+    }
     if (passwordProblem(password, { email }) || password !== repeat) {
       setError(passwordProblem(password, { email }) ?? "The two passwords do not match");
       return;
@@ -42,7 +51,8 @@ export function NewPasswordForm({ submitLabel, email, onSubmit }: NewPasswordFor
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
+    <form method="post" onSubmit={handleSubmit} className="space-y-4">
+      {leading}
       <div className="space-y-1">
         <Label htmlFor="new-password">New password</Label>
         <Input

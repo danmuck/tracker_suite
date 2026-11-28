@@ -27,12 +27,13 @@ export function RecoveryCodesPanel({ codes, onContinue }: RecoveryCodesPanelProp
   }
 
   return (
-    <div className="space-y-4">
-      <p className="text-sm">
-        Each recovery code can be used once to set a new password if you forget yours. They are shown only now, so keep them
-        somewhere safe.
+    <section aria-labelledby="recovery-codes-heading" className="space-y-4">
+      <h2 id="recovery-codes-heading" className="font-semibold">Recovery codes</h2>
+      <p className="text-sm font-medium">These codes are shown only once.</p>
+      <p className="text-muted-foreground text-sm">
+        Each one can be used once to set a new password if you forget yours. Keep them somewhere safe.
       </p>
-      <ul aria-label="Recovery codes" className="bg-muted grid grid-cols-2 gap-x-4 gap-y-1 rounded-md p-3 font-mono text-sm">
+      <ul aria-labelledby="recovery-codes-heading" className="bg-muted grid grid-cols-2 gap-x-4 gap-y-1 rounded-md p-3 font-mono text-sm">
         {codes.map((code) => (
           <li key={code}>{code}</li>
         ))}
@@ -48,6 +49,6 @@ export function RecoveryCodesPanel({ codes, onContinue }: RecoveryCodesPanelProp
       <Button type="button" className="w-full" disabled={!saved} onClick={onContinue}>
         Continue
       </Button>
-    </div>
+    </section>
   );
 }

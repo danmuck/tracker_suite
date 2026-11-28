@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isNavItemActive, moduleForPath, moduleHome, modules } from "./modules";
+import { availableModules, isNavItemActive, moduleForPath, moduleHome, modules } from "./modules";
 
 function activeLabels(pathname: string): string[] {
   const mod = moduleForPath(pathname);
@@ -44,4 +44,20 @@ test("a module opens on its first section, or its base path when it has none", (
   assert.equal(byId.figure, "/figure/fitness");
   assert.equal(byId.future, "/future/apartments");
   assert.equal(byId.links, "/links");
+});
+
+test("a module without browser data is shown only to an admin using My data", () => {
+  const ids = (...args: Parameters<typeof availableModules>) => availableModules(...args).map((mod) => mod.id);
+  const everyone = modules.filter((mod) => mod.browserData).map((mod) => mod.id);
+  assert.ok(everyone.length > 0 && !everyone.includes("edgectl"));
+
+  assert.deepEqual(ids("server", "admin"), modules.map((mod) => mod.id));
+  assert.deepEqual(ids("server", "member"), everyone);
+  // Signed out, or the session still loading
+  assert.deepEqual(ids("server"), everyone);
+  assert.deepEqual(ids("server", undefined), everyone);
+  // Browser data has no edgectl, whoever is signed in
+  assert.deepEqual(ids("browser", "admin"), everyone);
+  assert.deepEqual(ids("browser", "member"), everyone);
+  assert.deepEqual(ids("browser"), everyone);
 });

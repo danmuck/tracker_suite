@@ -22,6 +22,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { DataSource } from "@/lib/data/mode";
+import type { Role } from "@/types/auth/api";
 
 export interface NavItem {
   href: string;
@@ -39,7 +40,8 @@ export interface ModuleConfig {
   accentColor: string;
   /** The module's sections, shown as tabs above its pages */
   navItems: NavItem[];
-  browserData: boolean; // works with browser-stored data
+  /** Works with browser-stored data. A module without it is shown only to an admin using My data */
+  browserData: boolean;
 }
 
 export const modules: ModuleConfig[] = [
@@ -127,8 +129,13 @@ export const modules: ModuleConfig[] = [
   },
 ];
 
-export function availableModules(source: DataSource): ModuleConfig[] {
-  return source === "browser" ? modules.filter((m) => m.browserData) : modules;
+/**
+ * The modules shown for a data source and the signed-in person's role. `role` is undefined
+ * when signed out or while the session is loading: a module without browser data stays hidden then.
+ */
+export function availableModules(source: DataSource, role?: Role): ModuleConfig[] {
+  if (source === "server" && role === "admin") return modules;
+  return modules.filter((m) => m.browserData);
 }
 
 function isUnder(pathname: string, base: string): boolean {

@@ -41,7 +41,7 @@ export function RecoverForm({ onRecovered }: { onRecovered: (codes: string[]) =>
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
+    <form method="post" onSubmit={handleSubmit} className="space-y-4">
       <div className="space-y-1">
         <Label htmlFor="email">Email</Label>
         <Input id="email" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} disabled={loading} />

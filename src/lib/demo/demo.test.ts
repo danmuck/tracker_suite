@@ -115,7 +115,7 @@ test("loading the sample after clearing restores it in full", async () => {
 
 test("every module has browser data: none is hidden in browser mode", () => {
   assert.deepEqual(availableModules("browser").map((m) => m.id), ["finance", "figure", "future", "projects", "links"]);
-  assert.equal(availableModules("server").length, modules.length);
+  assert.equal(availableModules("server", "admin").length, modules.length);
 });
 
 test("loadSampleData fills the Future module relative to today, and twice does not duplicate", async () => {
