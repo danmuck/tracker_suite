@@ -46,6 +46,8 @@ The full steps, including one-time hosting setup, are in [docs/deploy-static.md]
 
 ## Accounts
 
+Short commands for everything below are in the `Makefile`: run `make` to list them. They use the scratch database unless you add `DB=<name>`, and they refuse the live database (`test`) unless you also add `LIVE=1`.
+
 The local server needs a signed-in person for every module page and API route. The public site has no accounts: its sign-in, invite, recovery, reset and account pages say so. Every record belongs to one person, and nobody can read or change another person's data.
 
 **First-time setup**, in this order, with the app stopped:
