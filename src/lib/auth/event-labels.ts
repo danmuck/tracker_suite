@@ -21,6 +21,7 @@ export const EVENT_LABELS: Record<string, string> = {
   session_ended: "Session ended",
   user_disabled: "Person disabled",
   user_enabled: "Person enabled",
+  password_reset_by_script: "Password set from the server terminal",
 };
 
 /** The label for an event kind; an unknown kind reads as its words ("something_new" → "Something new"). */

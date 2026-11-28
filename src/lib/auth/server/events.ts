@@ -21,21 +21,25 @@ export type AuthEventKind =
   | "recovery_codes_regenerated"
   | "session_ended"
   | "user_disabled"
-  | "user_enabled";
+  | "user_enabled"
+  | "password_reset_by_script";
 
-/** Records an event. Never throws: a failed audit write is logged by kind only. */
+/**
+ * Records an event. Never throws: a failed audit write is logged by kind only. `request` is null
+ * for a script run in a terminal, which has no address or user agent.
+ */
 export async function recordEvent(
   kind: AuthEventKind,
-  request: Request,
+  request: Request | null,
   details: { userId?: string; email?: string },
 ): Promise<void> {
   try {
-    const userAgent = request.headers.get("user-agent");
+    const userAgent = request?.headers.get("user-agent");
     await AuthEvent.create({
       kind,
       userId: details.userId,
       email: details.email?.trim().toLowerCase(),
-      address: clientAddress(request.headers) ?? undefined,
+      address: (request && clientAddress(request.headers)) ?? undefined,
       userAgent: userAgent ? userAgent.slice(0, 300) : undefined,
       at: new Date(),
     });

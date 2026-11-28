@@ -1,6 +1,7 @@
 // The last resort when nobody can sign in to an account and no admin can create a reset link for
-// it: sets a new password, replaces the recovery codes (printed once), and ends every session and
-// unused reset link of that person. Needs a terminal: the password is read twice without echo, and
+// it: sets a new password, replaces the recovery codes (printed once), ends every session and
+// unused reset link of that person, clears the sign-in throttle on their email, and records a
+// password_reset_by_script event. Needs a terminal: the password is read twice without echo, and
 // there is no flag or variable that supplies it.
 //
 //   node --experimental-strip-types --no-warnings --import ./scripts/register-ts.mjs \
@@ -10,9 +11,11 @@
 
 import mongoose from "mongoose";
 import AuthSession from "@/models/auth/AuthSession";
+import AuthThrottle from "@/models/auth/AuthThrottle";
 import AuthToken from "@/models/auth/AuthToken";
 import AuthUser from "@/models/auth/AuthUser";
 import { confirmedPasswordProblem } from "@/lib/auth/password-rules";
+import { recordEvent } from "@/lib/auth/server/events";
 import { hashPassword } from "@/lib/auth/server/password";
 import { generateRecoveryCodes } from "@/lib/auth/server/recovery-codes";
 import { flagValue, parseTarget } from "@/lib/auth/server/script-target";
@@ -46,9 +49,12 @@ async function main() {
     const userId = String(user._id);
     const sessions = await AuthSession.deleteMany({ userId });
     const links = await AuthToken.deleteMany({ kind: "reset", userId, usedAt: { $exists: false } });
+    // A locked-out person was likely throttled: the new password works at once.
+    await AuthThrottle.deleteOne({ key: `email:${email}` });
+    await recordEvent("password_reset_by_script", null, { userId, email });
 
     console.log(`New password set for ${email} (${user.role}) in ${target.db}.`);
-    console.log(`Ended ${sessions.deletedCount} session(s) and cancelled ${links.deletedCount} unused reset link(s).`);
+    console.log(`Ended ${sessions.deletedCount} session(s), cancelled ${links.deletedCount} unused reset link(s) and cleared the sign-in throttle.`);
     if (user.disabledAt) console.log("This account is disabled: it cannot sign in until an admin enables it.");
     console.log("Recovery codes (shown once; the old ones no longer work):");
     for (const code of codes) console.log(`  ${code}`);
