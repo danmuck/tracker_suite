@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ADDRESS_LIMIT, EMAIL_LIMIT, WINDOW_MS, afterFailure, throttleDecision } from "./throttle-rules";
+import { ADDRESS_LIMIT, EMAIL_LIMIT, WINDOW_MS, afterFailure, refundState, takeState, throttleDecision } from "./throttle-rules";
 
 const T0 = new Date("2026-01-01T00:00:00Z");
 const at = (ms: number) => new Date(T0.getTime() + ms);
@@ -97,4 +97,42 @@ test("the limit is a parameter", () => {
   const state = failTimes(ADDRESS_LIMIT, ADDRESS_LIMIT);
   assert.equal(throttleDecision(state, ADDRESS_LIMIT, at(19_000)).allowed, false);
   assert.equal(failTimes(ADDRESS_LIMIT - 1, ADDRESS_LIMIT)!.blockedUntil, undefined);
+});
+
+
+test("takeState: limit sequential takes are allowed, the next is refused with 60", () => {
+  let state: { count: number; windowStart: Date; blockedUntil?: Date } | null = null;
+  for (let i = 0; i < EMAIL_LIMIT; i++) {
+    const r = takeState(state, EMAIL_LIMIT, T0);
+    assert.equal(r.allowed, true);
+    if (r.allowed) state = r.next;
+  }
+  assert.equal(state?.count, EMAIL_LIMIT);
+  const refused = takeState(state, EMAIL_LIMIT, T0);
+  assert.deepEqual(refused, { allowed: false, retryAfterSeconds: 60 });
+});
+
+test("refundState: giving back the limit-th attempt removes the block", () => {
+  let state = null as ReturnType<typeof afterFailure> | null;
+  for (let i = 0; i < EMAIL_LIMIT; i++) state = afterFailure(state, EMAIL_LIMIT, T0);
+  assert.ok(state?.blockedUntil);
+  const back = refundState(state, EMAIL_LIMIT);
+  assert.equal(back?.count, EMAIL_LIMIT - 1);
+  assert.equal(back?.blockedUntil, undefined);
+});
+
+test("refundState: a count still at or above the limit keeps the block", () => {
+  let state = null as ReturnType<typeof afterFailure> | null;
+  for (let i = 0; i < EMAIL_LIMIT + 1; i++) state = afterFailure(state, EMAIL_LIMIT, T0);
+  const back = refundState(state, EMAIL_LIMIT);
+  assert.equal(back?.count, EMAIL_LIMIT);
+  assert.deepEqual(back?.blockedUntil, state?.blockedUntil);
+});
+
+test("refundState: nothing to give back at 0 or with no state; expiresAt follows the new state", () => {
+  assert.equal(refundState(null, EMAIL_LIMIT), null);
+  assert.equal(refundState({ count: 0, windowStart: T0 }, EMAIL_LIMIT), null);
+  const back = refundState({ count: 2, windowStart: T0 }, EMAIL_LIMIT);
+  assert.equal(back?.count, 1);
+  assert.equal(back?.expiresAt.getTime(), T0.getTime() + WINDOW_MS);
 });

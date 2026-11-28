@@ -1,5 +1,6 @@
-// Sign-in throttling, as pure rules. `count` is the failed attempts that were allowed. A refused
-// attempt (429) is never recorded: callers call afterFailure only after an allowed attempt fails.
+// Sign-in throttling, as pure rules. `count` is the attempts that were allowed (each is counted
+// before it is verified, and given back by refundState when it succeeds on a non-email key). A
+// refused attempt (429) is never counted.
 // From the limit-th failure on, each failure blocks for 60, 120, 240 ... 3600 seconds, and
 // Retry-After is always the time left on the stored block, so a client that obeys it is let in.
 export const EMAIL_LIMIT = 5;
@@ -54,6 +55,29 @@ export function afterFailure(
     const wait = Math.min(MAX_WAIT_S, FIRST_WAIT_S * 2 ** Math.min(count - limit, 20));
     next.blockedUntil = new Date(now.getTime() + wait * 1000);
   }
+  next.expiresAt = new Date(staleAt(next));
+  return next;
+}
+
+type Next = { count: number; windowStart: Date; blockedUntil?: Date; expiresAt: Date };
+
+/** One attempt arriving: refused with the wait left, or allowed with the state to store. */
+export function takeState(
+  state: ThrottleState | null,
+  limit: number,
+  now: Date,
+): { allowed: false; retryAfterSeconds: number } | { allowed: true; next: Next } {
+  const decision = throttleDecision(state, limit, now);
+  if (!decision.allowed) return { allowed: false, retryAfterSeconds: decision.retryAfterSeconds };
+  return { allowed: true, next: afterFailure(state, limit, now) };
+}
+
+/** The state after giving one counted attempt back, or null when there is nothing to change. */
+export function refundState(state: ThrottleState | null, limit: number): Next | null {
+  if (!state || state.count <= 0) return null;
+  const count = state.count - 1;
+  const next: Next = { count, windowStart: state.windowStart, expiresAt: new Date(0) };
+  if (state.blockedUntil && count >= limit) next.blockedUntil = state.blockedUntil;
   next.expiresAt = new Date(staleAt(next));
   return next;
 }

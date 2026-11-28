@@ -38,3 +38,8 @@ test("a stale or missing reauth is 403 with code reauth; a recent one passes", (
 test("admin is checked before recent", () => {
   assert.equal(sessionProblem(session("member"), { admin: true, recent: true }, NOW)?.body.error, "Admins only");
 });
+
+test("a reauthAt in the future is not recent", () => {
+  const future = new Date(NOW.getTime() + 1000);
+  assert.equal(sessionProblem(session("member", future), { session: true, recent: true }, NOW)?.body.code, "reauth");
+});

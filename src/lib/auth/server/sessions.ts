@@ -4,7 +4,7 @@ import AuthUser from "@/models/auth/AuthUser";
 import { clientAddress } from "./client-address";
 import { readSessionCookie, serializeSessionCookie } from "./cookie";
 import type { Session, SessionUser } from "./guard-rules";
-import { nextExpiry, sessionState, shouldTouch } from "./session-rules";
+import { cookieExpiry, nextExpiry, sessionState, shouldTouch } from "./session-rules";
 import { hashToken, newToken } from "./tokens";
 
 export type { Session, SessionUser };
@@ -26,7 +26,8 @@ export async function startSession(userId: string, request: Request, now: Date):
     userAgent: userAgentOf(request),
     address: clientAddress(request.headers) ?? undefined,
   });
-  return { cookie: serializeSessionCookie(token, expiresAt) };
+  // The cookie lives to the hard limit and is never re-sent; expiresAt (idle) is enforced on each read.
+  return { cookie: serializeSessionCookie(token, cookieExpiry(now)) };
 }
 
 export async function readSession(request: Request, now: Date): Promise<Session | null> {
@@ -60,15 +61,22 @@ export async function readSession(request: Request, now: Date): Promise<Session 
   };
 }
 
-export async function endSession(id: string): Promise<void> {
-  await AuthSession.deleteOne({ _id: id });
+const OBJECT_ID = /^[0-9a-f]{24}$/i;
+
+export async function endSession(id: string, userId: string): Promise<boolean> {
+  if (!OBJECT_ID.test(id)) return false;
+  const result = await AuthSession.deleteOne({ _id: id, userId });
+  return result.deletedCount === 1;
 }
 
-/** Ends every session of the person except `keepId` (all of them when null). */
+/** Ends every session of the person except `keepId` (all of them when null). A malformed id ends nothing. */
 export async function endOtherSessions(userId: string, keepId: string | null): Promise<void> {
+  if (keepId !== null && !OBJECT_ID.test(keepId)) return;
   await AuthSession.deleteMany(keepId ? { userId, _id: { $ne: keepId } } : { userId });
 }
 
-export async function markRecent(id: string, now: Date): Promise<void> {
-  await AuthSession.updateOne({ _id: id }, { $set: { reauthAt: now } });
+export async function markRecent(id: string, userId: string, now: Date): Promise<boolean> {
+  if (!OBJECT_ID.test(id)) return false;
+  const result = await AuthSession.updateOne({ _id: id, userId }, { $set: { reauthAt: now } });
+  return result.matchedCount === 1;
 }

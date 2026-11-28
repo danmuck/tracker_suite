@@ -30,9 +30,15 @@ export async function guard(request: Request, need: Need): Promise<{ session: Se
     if (problem) return json({ error: problem.error }, problem.status);
   }
 
-  await connectDB();
   const now = new Date();
-  const session = await readSession(request, now);
+  let session: Session | null;
+  try {
+    await connectDB();
+    session = await readSession(request, now);
+  } catch (error) {
+    console.error(`auth guard failed: ${error instanceof Error ? error.name : "unknown"}`);
+    return json({ error: "Something went wrong" }, 500);
+  }
   const refusal = sessionProblem(session, need, now);
   if (refusal) return json(refusal.body, refusal.status);
   return { session };

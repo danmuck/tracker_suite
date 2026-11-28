@@ -31,3 +31,8 @@ export function isRecent(reauthAt: Date | undefined, now: Date): boolean {
   const age = now.getTime() - reauthAt.getTime();
   return age >= 0 && age < REAUTH_MS;
 }
+
+/** How long the browser may keep the cookie: the hard limit. Only an upper bound; the server enforces idle expiry on every read. */
+export function cookieExpiry(createdAt: Date): Date {
+  return new Date(createdAt.getTime() + HARD_MS);
+}

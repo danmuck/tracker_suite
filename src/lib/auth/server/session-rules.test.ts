@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   HARD_MS,
+  cookieExpiry,
   IDLE_MS,
   REAUTH_MS,
   TOUCH_MS,
@@ -65,4 +66,9 @@ test("isRecent: within 10 minutes, not at 10 minutes, not undefined, not in the 
   assert.equal(isRecent(T0, T0), true);
   assert.equal(isRecent(T0, at(T0, REAUTH_MS)), false);
   assert.equal(isRecent(at(T0, 1), T0), false);
+});
+
+test("cookieExpiry is the hard limit after creation", () => {
+  const created = new Date("2026-11-28T12:00:00Z");
+  assert.equal(cookieExpiry(created).getTime() - created.getTime(), HARD_MS);
 });
