@@ -89,9 +89,11 @@ export async function deleteInvite(request: Request, admin: SessionUser, id: str
 }
 
 /**
- * Invite token + a password. The password is hashed before anything is claimed (also for a bad
- * token), the invite is claimed with one conditional update, then the member is created with new
- * recovery codes and signed in. `previous` is a session already on the request, ended first.
+ * Invite token + a password. An unknown token is refused before any Argon2 work (a token is 256
+ * random bits, so timing reveals nothing useful, and anonymous requests must not tie up the hash
+ * gate). For a pending invite: password rules, then the hash, then the one conditional claim, then
+ * the member is created with new recovery codes and signed in. `previous` is a session already on
+ * the request, ended first.
  */
 export async function acceptInvite(
   request: Request,
@@ -99,27 +101,27 @@ export async function acceptInvite(
   now: Date,
   previous: Session | null = null,
 ): Promise<Outcome<{ user: SessionUser; codes: string[]; cookie: string }>> {
-  const problem = passwordProblem(input.password);
-  if (problem) return refuse(weakPassword(problem));
-
   const keys = throttleKeys(request);
   const taken = await takeAttempt(keys, now);
   if (!taken.allowed) return { kind: "throttled", retryAfterSeconds: taken.retryAfterSeconds };
 
-  const passwordHash = await hashPassword(input.password);
+  const invalid = async (email?: string) => {
+    await recordEvent("invite_failed", request, { email });
+    return refuse(INVALID_LINK);
+  };
   const tokenHash = hashToken(input.token);
-  if (!tokenHash) return refuse(INVALID_LINK);
+  if (!tokenHash) return invalid();
   const valid = { ...pendingFilter(now), tokenHash };
 
-  // Read (not claimed) only to check the password against the invited email before spending the link.
+  // Read (not claimed) to refuse an unknown token without hashing and to check the password against the invited email.
   const pending = await AuthToken.findOne(valid).lean();
-  if (!pending?.email || !pending.name) return refuse(INVALID_LINK);
-  await settleSuccess(keys, now);
-  const contextProblem = passwordProblem(input.password, { email: pending.email });
-  if (contextProblem) return refuse(weakPassword(contextProblem));
+  if (!pending?.email || !pending.name) return invalid();
+  const problem = passwordProblem(input.password, { email: pending.email });
+  if (problem) return refuse(weakPassword(problem));
 
+  const passwordHash = await hashPassword(input.password);
   const claimed = await AuthToken.findOneAndUpdate(valid, { $set: { usedAt: now } }).lean();
-  if (!claimed?.email || !claimed.name) return refuse(INVALID_LINK);
+  if (!claimed?.email || !claimed.name) return invalid(pending.email);
 
   const { codes, stored } = newCodeSet();
   let userId: string;
@@ -135,12 +137,13 @@ export async function acceptInvite(
     userId = String(user._id);
   } catch (error) {
     // Another invite for this email was accepted first: this one is spent and no account is made.
-    if ((error as { code?: number }).code === 11000) return refuse(INVALID_LINK);
+    if ((error as { code?: number }).code === 11000) return invalid(claimed.email);
     // Anything else: give the invite back so the link can be tried again, then fail.
     await AuthToken.updateOne({ _id: claimed._id, usedAt: now }, { $unset: { usedAt: "" } }).catch(() => undefined);
     throw error;
   }
 
+  await settleSuccess(keys, now);
   if (previous) await endSession(previous.id, previous.user.id);
   const { cookie } = await startSession(userId, request, now);
   await recordEvent("invite_accepted", request, { userId, email: claimed.email });

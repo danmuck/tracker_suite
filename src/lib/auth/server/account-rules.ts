@@ -25,9 +25,10 @@ export function weakPassword(problem: string): Refusal {
   return { status: 400, error: problem };
 }
 
-const OBJECT_ID = /^[0-9a-f]{24}$/i;
+// Lowercase only: stored references (AuthSession.userId, AuthToken.userId) are String(_id), which is lowercase.
+const OBJECT_ID = /^[0-9a-f]{24}$/;
 
-/** Whether an id from the client can be a stored id at all; anything else is answered 404 without a query. */
+/** Whether an id from the client is a stored id in its canonical form; anything else is answered 404 without a query. */
 export function isObjectId(id: string): boolean {
   return OBJECT_ID.test(id);
 }

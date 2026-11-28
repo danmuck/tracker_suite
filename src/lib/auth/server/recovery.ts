@@ -81,53 +81,57 @@ export async function createReset(
   if (!user) return refuse(NOT_FOUND);
   if (user.disabledAt) return refuse({ status: 400, error: "Enable this person before creating a reset link" });
 
-  await AuthToken.deleteMany({ kind: "reset", userId, usedAt: { $exists: false } });
+  const targetId = String(user._id);
+  await AuthToken.deleteMany({ kind: "reset", userId: targetId, usedAt: { $exists: false } });
   const { token, hash } = newToken();
   const expiresAt = new Date(now.getTime() + RESET_MS);
-  await AuthToken.create({ kind: "reset", tokenHash: hash, userId, email: user.email, createdBy: admin.id, expiresAt });
+  await AuthToken.create({ kind: "reset", tokenHash: hash, userId: targetId, email: user.email, createdBy: admin.id, expiresAt });
   await recordEvent("reset_created", request, { userId: admin.id, email: user.email });
   return { kind: "ok", token, expiresAt };
 }
 
 /**
- * Reset token + a new password. The new hash is computed first (also for a bad token); the token
- * is claimed with one conditional update; then the password and the whole code set are replaced.
+ * Reset token + a new password. An unknown token is refused before any Argon2 work (see
+ * acceptInvite). For a pending link: password rules, the hash, the one conditional claim, then the
+ * password and the whole code set are replaced.
  */
 export async function redeemReset(
   request: Request,
   input: { token: string; password: string },
   now: Date,
 ): Promise<Outcome<{ codes: string[] }>> {
-  const problem = passwordProblem(input.password);
-  if (problem) return refuse(weakPassword(problem));
-
   const keys = throttleKeys(request);
   const taken = await takeAttempt(keys, now);
   if (!taken.allowed) return { kind: "throttled", retryAfterSeconds: taken.retryAfterSeconds };
 
-  const passwordHash = await hashPassword(input.password);
+  const invalid = async (details: { userId?: string; email?: string } = {}) => {
+    await recordEvent("reset_failed", request, details);
+    return refuse(INVALID_LINK);
+  };
   const tokenHash = hashToken(input.token);
-  if (!tokenHash) return refuse(INVALID_LINK);
+  if (!tokenHash) return invalid();
   const valid = { tokenHash, kind: "reset" as const, usedAt: { $exists: false }, expiresAt: { $gt: now } };
 
-  // Read (not claimed) only to check the password against the person's email before spending the link.
+  // Read (not claimed) to refuse an unknown token without hashing and to check the password against the person's email.
   const pending = await AuthToken.findOne(valid).lean();
-  if (!pending?.userId) return refuse(INVALID_LINK);
-  await settleSuccess(keys, now);
-  const contextProblem = passwordProblem(input.password, { email: pending.email });
-  if (contextProblem) return refuse(weakPassword(contextProblem));
+  if (!pending?.userId || !isObjectId(pending.userId)) return invalid();
+  const subject = { userId: pending.userId, email: pending.email };
+  const problem = passwordProblem(input.password, { email: pending.email });
+  if (problem) return refuse(weakPassword(problem));
 
+  const passwordHash = await hashPassword(input.password);
   const claimed = await AuthToken.findOneAndUpdate(valid, { $set: { usedAt: now } }).lean();
-  if (!claimed?.userId) return refuse(INVALID_LINK);
+  if (!claimed?.userId) return invalid(subject);
 
   const { codes, stored } = newCodeSet();
   const user = await AuthUser.findOneAndUpdate(
     { _id: claimed.userId, disabledAt: { $exists: false } },
     { $set: { passwordHash, passwordChangedAt: now, recoveryCodes: stored } },
   ).lean();
-  if (!user) return refuse(INVALID_LINK);
+  if (!user) return invalid(subject);
 
   const userId = String(user._id);
+  await settleSuccess(keys, now);
   await endOtherSessions(userId, null);
   await recordEvent("reset_used", request, { userId, email: user.email });
   return { kind: "ok", codes };

@@ -1,6 +1,7 @@
 // Sessions over AuthSession. The cookie holds a random token; only its SHA-256 hash is stored.
 import AuthSession from "@/models/auth/AuthSession";
 import AuthUser from "@/models/auth/AuthUser";
+import { isObjectId } from "./account-rules";
 import { clientAddress } from "./client-address";
 import { readSessionCookie, serializeSessionCookie } from "./cookie";
 import type { Session, SessionUser } from "./guard-rules";
@@ -61,22 +62,21 @@ export async function readSession(request: Request, now: Date): Promise<Session 
   };
 }
 
-const OBJECT_ID = /^[0-9a-f]{24}$/i;
 
 export async function endSession(id: string, userId: string): Promise<boolean> {
-  if (!OBJECT_ID.test(id)) return false;
+  if (!isObjectId(id)) return false;
   const result = await AuthSession.deleteOne({ _id: id, userId });
   return result.deletedCount === 1;
 }
 
 /** Ends every session of the person except `keepId` (all of them when null). A malformed id ends nothing. */
 export async function endOtherSessions(userId: string, keepId: string | null): Promise<void> {
-  if (keepId !== null && !OBJECT_ID.test(keepId)) return;
+  if (keepId !== null && !isObjectId(keepId)) return;
   await AuthSession.deleteMany(keepId ? { userId, _id: { $ne: keepId } } : { userId });
 }
 
 export async function markRecent(id: string, userId: string, now: Date): Promise<boolean> {
-  if (!OBJECT_ID.test(id)) return false;
+  if (!isObjectId(id)) return false;
   const result = await AuthSession.updateOne({ _id: id, userId }, { $set: { reauthAt: now } });
   return result.matchedCount === 1;
 }

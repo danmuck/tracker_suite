@@ -43,24 +43,32 @@ export async function disableUser(request: Request, admin: SessionUser, userId: 
   const problem = disableProblem({ id: String(target._id), role: target.role, disabledAt: target.disabledAt }, admin, enabledAdmins);
   if (problem) return refuse(problem);
 
-  const written = await AuthUser.updateOne({ _id: userId, disabledAt: { $exists: false } }, { $set: { disabledAt: now } });
-  if (written.modifiedCount === 1 && target.role === "admin" && (await AuthUser.countDocuments(ENABLED_ADMIN)) === 0) {
-    await AuthUser.updateOne({ _id: userId, disabledAt: now }, { $unset: { disabledAt: "" } });
+  // Every userId-keyed query uses the stored id's canonical form, never the client's string.
+  const targetId = String(target._id);
+  const written = await AuthUser.updateOne({ _id: targetId, disabledAt: { $exists: false } }, { $set: { disabledAt: now } });
+  const changed = written.modifiedCount === 1;
+  if (changed && target.role === "admin" && (await AuthUser.countDocuments(ENABLED_ADMIN)) === 0) {
+    await AuthUser.updateOne({ _id: targetId, disabledAt: now }, { $unset: { disabledAt: "" } });
     return refuse({ status: 400, error: "At least one admin must stay enabled" });
   }
 
-  await endOtherSessions(userId, null);
-  await AuthToken.deleteMany({ kind: "reset", userId, usedAt: { $exists: false } });
-  await recordEvent("user_disabled", request, { userId: admin.id, email: target.email });
+  // Also when already disabled: nothing of theirs may stay live.
+  await endOtherSessions(targetId, null);
+  await AuthToken.deleteMany({ kind: "reset", userId: targetId, usedAt: { $exists: false } });
+  if (changed) await recordEvent("user_disabled", request, { userId: admin.id, email: target.email });
   return { kind: "ok" };
 }
 
-/** Enables a disabled person. They sign in again with their password. */
+/** Enables a disabled person; they sign in again with their password. Already enabled: 200, no event. */
 export async function enableUser(request: Request, admin: SessionUser, userId: string): Promise<Outcome> {
   if (!isObjectId(userId)) return refuse(NOT_FOUND);
-  const user = await AuthUser.findOneAndUpdate({ _id: userId }, { $unset: { disabledAt: "" } }).select("email").lean();
-  if (!user) return refuse(NOT_FOUND);
-  await recordEvent("user_enabled", request, { userId: admin.id, email: user.email });
+  const target = await AuthUser.findById(userId).select("email").lean();
+  if (!target) return refuse(NOT_FOUND);
+  const written = await AuthUser.updateOne(
+    { _id: String(target._id), disabledAt: { $exists: true } },
+    { $unset: { disabledAt: "" } },
+  );
+  if (written.modifiedCount === 1) await recordEvent("user_enabled", request, { userId: admin.id, email: target.email });
   return { kind: "ok" };
 }
 

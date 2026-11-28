@@ -45,12 +45,15 @@ export async function changePassword(
     { _id: userId, passwordHash: user.passwordHash },
     { $set: { passwordHash, passwordChangedAt: now } },
   );
-  if (written.matchedCount !== 1) return refuse(WRONG_PASSWORD);
+  if (written.matchedCount !== 1) {
+    await recordEvent("password_change_failed", request, { userId, email: session.user.email });
+    return refuse(WRONG_PASSWORD);
+  }
 
   await endOtherSessions(userId, session.id);
   await endSession(session.id, userId);
-  const { cookie } = await startSession(userId, request, now);
   await recordEvent("password_changed", request, { userId, email: session.user.email });
+  const { cookie } = await startSession(userId, request, now);
   return { kind: "ok", cookie };
 }
 

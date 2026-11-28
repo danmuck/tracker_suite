@@ -46,9 +46,11 @@ test("invites last 72 hours and reset links 1 hour", () => {
   assert.equal(RESET_MS, 60 * 60 * 1000);
 });
 
-test("isObjectId accepts 24 hex characters only", () => {
+test("isObjectId accepts 24 lowercase hex characters only", () => {
   assert.equal(isObjectId("a".repeat(24)), true);
-  assert.equal(isObjectId("0123456789ABCDEFabcdef01"), true);
+  assert.equal(isObjectId("0123456789abcdefabcdef01"), true);
+  assert.equal(isObjectId("0123456789ABCDEFabcdef01"), false, "uppercase is not the stored form");
+  assert.equal(isObjectId("A".repeat(24)), false);
   assert.equal(isObjectId("a".repeat(23)), false);
   assert.equal(isObjectId("a".repeat(25)), false);
   assert.equal(isObjectId("g".repeat(24)), false);
