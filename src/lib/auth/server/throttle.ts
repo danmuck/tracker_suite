@@ -26,7 +26,15 @@ export function throttleKeys(request: Request, email?: string): ThrottleKey[] {
 type Stored = { count: number; windowStart: Date; blockedUntil?: Date | null };
 type Next = { count: number; windowStart: Date; blockedUntil?: Date; expiresAt: Date };
 
-const ATTEMPTS = 8;
+// Rounds a key is re-read and re-written after losing a race. Every lost round means another
+// attempt on that key was counted, so a burst of N parallel attempts needs about N rounds at most;
+// beyond this cap the request fails closed (500). 8 was too few: 20 parallel attempts lost.
+const ATTEMPTS = 64;
+
+/** A short random pause after a lost race, so the losers do not all collide again on the next read. */
+function backoff(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, Math.random() * 5));
+}
 
 function asState(doc: Stored | null): ThrottleState | null {
   if (!doc) return null;
@@ -67,6 +75,7 @@ async function refund(key: string, limit: number): Promise<void> {
     const next = refundState(asState(doc), limit);
     if (!next) return;
     if (await writeIfUnchanged(key, doc, next)) return;
+    await backoff();
   }
   throw new Error("throttle attempt not given back: too much contention");
 }
@@ -92,6 +101,7 @@ export async function takeAttempt(
           return { allowed: false, retryAfterSeconds: result.retryAfterSeconds };
         }
         done = await writeIfUnchanged(k.key, doc, result.next);
+        if (!done) await backoff();
       }
       if (!done) throw new Error("throttle attempt not counted: too much contention");
       taken.push(k);

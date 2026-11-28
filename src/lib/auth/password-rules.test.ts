@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { normalizePassword, passwordProblem } from "./password-rules";
+import { confirmedPasswordProblem, normalizePassword, passwordProblem } from "./password-rules";
 
 test("length is checked from 12 to 128 characters", () => {
   assert.notEqual(passwordProblem("mangoglacie"), null);
@@ -56,4 +56,14 @@ test("the other rules also see the normalised password", () => {
   const fullWidthCommon = Array.from("password1234", (c) => String.fromCodePoint(c.codePointAt(0)! + 0xfee0)).join("");
   assert.notEqual(normalizePassword(fullWidthCommon), fullWidthCommon);
   assert.notEqual(passwordProblem(fullWidthCommon), null);
+});
+
+test("a password typed twice: the two must agree once normalised, then the usual rules apply", () => {
+  const context = { email: "danny@example.com" };
+  assert.equal(confirmedPasswordProblem("mango glacier lamp", "mango glacier lamp", context), null);
+  assert.equal(confirmedPasswordProblem("café glacier lamp", "café glacier lamp", context), null);
+  assert.equal(confirmedPasswordProblem("mango glacier lamp", "mango glacier lamb", context), "The two passwords differ");
+  assert.equal(confirmedPasswordProblem("short", "short", context), passwordProblem("short", context));
+  assert.equal(confirmedPasswordProblem("danny-likes-tea!", "danny-likes-tea!", context), passwordProblem("danny-likes-tea!", context));
+  assert.notEqual(confirmedPasswordProblem("danny-likes-tea!", "danny-likes-tea!", context), null);
 });
