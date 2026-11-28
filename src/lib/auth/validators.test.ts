@@ -6,6 +6,7 @@ import {
   passwordChangeSchema,
   reauthSchema,
   recoverSchema,
+  resetCreateSchema,
   resetUseSchema,
   signInSchema,
 } from "./validators";
@@ -70,4 +71,11 @@ test("recover: code is bounded", () => {
 test("link tokens are bounded", () => {
   assert.equal(resetUseSchema.safeParse({ token: long(257), password: "x" }).success, false);
   assert.equal(inviteAcceptSchema.safeParse({ token: "", password: "x" }).success, false);
+});
+
+test("reset create: a person id is required and bounded", () => {
+  assert.deepEqual(resetCreateSchema.parse({ userId: "a".repeat(24) }), { userId: "a".repeat(24) });
+  assert.equal(resetCreateSchema.safeParse({}).success, false);
+  assert.equal(resetCreateSchema.safeParse({ userId: "" }).success, false);
+  assert.equal(resetCreateSchema.safeParse({ userId: long(65) }).success, false);
 });

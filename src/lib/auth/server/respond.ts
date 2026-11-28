@@ -68,6 +68,14 @@ export function credentialsRefused(): NextResponse {
   return json({ error: "Email or password is incorrect" }, 401);
 }
 
+/** An account operation that did not succeed: the 429 when throttled, otherwise its refusal as `{ error }`. */
+export function notDone(
+  result: { kind: "throttled"; retryAfterSeconds: number } | { kind: "refused"; status: number; error: string },
+): NextResponse {
+  if (result.kind === "throttled") return throttled(result.retryAfterSeconds);
+  return json({ error: result.error }, result.status);
+}
+
 /** The 500 for an unexpected failure; the cause is not echoed. */
 export function failed(error: unknown): NextResponse {
   console.error(`auth route failed: ${error instanceof Error ? error.name : "unknown"}`);

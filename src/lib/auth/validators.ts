@@ -11,6 +11,7 @@ export const signInSchema = z.object({ email, password });
 export const inviteCreateSchema = z.object({ email, name: z.string().trim().min(1).max(100) });
 export const inviteAcceptSchema = z.object({ token, password });
 export const recoverSchema = z.object({ email, code: z.string().trim().min(1).max(64), password });
+export const resetCreateSchema = z.object({ userId: z.string().min(1).max(64) });
 export const resetUseSchema = z.object({ token, password });
 export const reauthSchema = z.object({ password });
 export const passwordChangeSchema = z.object({ currentPassword: password, password });
