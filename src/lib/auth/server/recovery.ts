@@ -18,7 +18,7 @@ import type { SessionUser } from "./guard-rules";
 import { hashPassword } from "./password";
 import { generateRecoveryCodes, hashRecoveryCode } from "./recovery-codes";
 import { endOtherSessions } from "./sessions";
-import { settleSuccess, takeAttempt, throttleKeys } from "./throttle";
+import { refundWhenBusy, settleSuccess, takeAttempt, throttleKeys } from "./throttle";
 import { hashToken, newToken } from "./tokens";
 
 /** A new set of recovery codes: the codes to show once, and what is stored for them. */
@@ -40,11 +40,11 @@ export async function recoverWithCode(
   const problem = passwordProblem(input.password, { email: input.email });
   if (problem) return refuse(weakPassword(problem));
 
-  const keys = throttleKeys(request, input.email);
-  const taken = await takeAttempt(keys, now);
+  const taken = await takeAttempt(throttleKeys(request, input.email), now);
   if (!taken.allowed) return { kind: "throttled", retryAfterSeconds: taken.retryAfterSeconds };
+  const { attempt } = taken;
 
-  const passwordHash = await hashPassword(input.password);
+  const passwordHash = await refundWhenBusy(attempt, () => hashPassword(input.password));
   const codeHash = hashRecoveryCode(input.code);
   const { codes, stored } = newCodeSet();
   const user = codeHash
@@ -64,7 +64,7 @@ export async function recoverWithCode(
 
   const userId = String(user._id);
   await endOtherSessions(userId, null);
-  await settleSuccess(keys, now);
+  await settleSuccess(attempt);
   await recordEvent("recovery", request, { userId, email: user.email });
   return { kind: "ok", codes };
 }
@@ -100,9 +100,9 @@ export async function redeemReset(
   input: { token: string; password: string },
   now: Date,
 ): Promise<Outcome<{ codes: string[] }>> {
-  const keys = throttleKeys(request);
-  const taken = await takeAttempt(keys, now);
+  const taken = await takeAttempt(throttleKeys(request), now);
   if (!taken.allowed) return { kind: "throttled", retryAfterSeconds: taken.retryAfterSeconds };
+  const { attempt } = taken;
 
   const invalid = async (details: { userId?: string; email?: string } = {}) => {
     await recordEvent("reset_failed", request, details);
@@ -119,7 +119,7 @@ export async function redeemReset(
   const problem = passwordProblem(input.password, { email: pending.email });
   if (problem) return refuse(weakPassword(problem));
 
-  const passwordHash = await hashPassword(input.password);
+  const passwordHash = await refundWhenBusy(attempt, () => hashPassword(input.password));
   const claimed = await AuthToken.findOneAndUpdate(valid, { $set: { usedAt: now } }).lean();
   if (!claimed?.userId) return invalid(subject);
 
@@ -131,7 +131,7 @@ export async function redeemReset(
   if (!user) return invalid(subject);
 
   const userId = String(user._id);
-  await settleSuccess(keys, now);
+  await settleSuccess(attempt);
   await endOtherSessions(userId, null);
   await recordEvent("reset_used", request, { userId, email: user.email });
   return { kind: "ok", codes };

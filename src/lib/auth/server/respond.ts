@@ -5,6 +5,7 @@ import { connectDB } from "@/lib/db";
 import { serverGuard } from "@/lib/data/dispatch";
 import { readSessionCookie } from "./cookie";
 import { sessionProblem, type Need, type Session } from "./guard-rules";
+import { HashBusyError } from "./hash-gate";
 import { sameOriginProblem } from "./same-origin";
 import { readSession } from "./sessions";
 
@@ -76,8 +77,15 @@ export function notDone(
   return json({ error: result.error }, result.status);
 }
 
-/** The 500 for an unexpected failure; the cause is not echoed. */
+/**
+ * The answer for an error a route did not expect: 503 with Retry-After 2 when the password hash
+ * gate was full (the throttle attempt was already given back), otherwise the 500; the cause is
+ * not echoed.
+ */
 export function failed(error: unknown): NextResponse {
+  if (error instanceof HashBusyError) {
+    return json({ error: "Busy. Try again in a moment." }, 503, { "Retry-After": "2" });
+  }
   console.error(`auth route failed: ${error instanceof Error ? error.name : "unknown"}`);
   return json({ error: "Something went wrong" }, 500);
 }

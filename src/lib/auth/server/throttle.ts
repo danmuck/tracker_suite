@@ -3,25 +3,45 @@
 // transitions are in throttle-rules.ts.
 import AuthThrottle from "@/models/auth/AuthThrottle";
 import { clientAddress } from "./client-address";
+import { HashBusyError } from "./hash-gate";
 import {
   ADDRESS_LIMIT,
   EMAIL_LIMIT,
   refundState,
   takeState,
+  type TakeRecord,
   type ThrottleState,
 } from "./throttle-rules";
 
 export type ThrottleKey = { key: string; limit: number };
+
+function addressKeys(request: Request): ThrottleKey[] {
+  const address = clientAddress(request.headers);
+  return address ? [{ key: `addr:${address}`, limit: ADDRESS_LIMIT }] : [];
+}
 
 /** `email:<email>` (when not empty) and, when a trusted proxy names the caller, `addr:<address>`. */
 export function throttleKeys(request: Request, email?: string): ThrottleKey[] {
   const keys: ThrottleKey[] = [];
   const trimmed = email?.trim().toLowerCase();
   if (trimmed) keys.push({ key: `email:${trimmed}`, limit: EMAIL_LIMIT });
-  const address = clientAddress(request.headers);
-  if (address) keys.push({ key: `addr:${address}`, limit: ADDRESS_LIMIT });
-  return keys;
+  return [...keys, ...addressKeys(request)];
 }
+
+/**
+ * For a password check inside a live session (reauth, the current password on a change):
+ * `reauth:<userId>` and the address key. Not the sign-in `email:` key, so failures here never lock
+ * sign-in, and a locked sign-in never stops a signed-in person confirming their password.
+ */
+export function reauthKeys(request: Request, userId: string): ThrottleKey[] {
+  return [{ key: `reauth:${userId}`, limit: EMAIL_LIMIT }, ...addressKeys(request)];
+}
+
+/** Keys cleared outright by a verified success (a person's own failures), not just given back. */
+const clearedOnSuccess = (key: string) => key.startsWith("email:") || key.startsWith("reauth:");
+
+/** The attempt counted by takeAttempt: each key with what its take did, until settled or given back. */
+export type Attempt = { keys: Array<ThrottleKey & { record: TakeRecord }>; done: boolean };
 
 type Stored = { count: number; windowStart: Date; blockedUntil?: Date | null };
 type Next = { count: number; windowStart: Date; blockedUntil?: Date; expiresAt: Date };
@@ -69,10 +89,10 @@ async function writeIfUnchanged(key: string, doc: Stored | null, next: Next): Pr
   }
 }
 
-async function refund(key: string, limit: number): Promise<void> {
+async function refund(key: string, record: TakeRecord): Promise<void> {
   for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
     const doc = await AuthThrottle.findOne({ key }).lean<Stored>();
-    const next = refundState(asState(doc), limit);
+    const next = refundState(asState(doc), record);
     if (!next) return;
     if (await writeIfUnchanged(key, doc, next)) return;
     await backoff();
@@ -82,43 +102,65 @@ async function refund(key: string, limit: number): Promise<void> {
 
 /**
  * Counts one attempt against every key, before it is verified. Refused when any key refuses (the
- * longest wait wins), and then nothing stays counted. Of K parallel attempts on a fresh key,
- * exactly `limit` are allowed.
+ * longest wait wins), and then every key already taken is given back as it was read. Of K parallel
+ * attempts on a fresh key, exactly `limit` are allowed.
  */
 export async function takeAttempt(
   keys: ThrottleKey[],
   now: Date,
-): Promise<{ allowed: boolean; retryAfterSeconds: number }> {
-  const taken: ThrottleKey[] = [];
+): Promise<{ allowed: false; retryAfterSeconds: number } | { allowed: true; attempt: Attempt }> {
+  const attempt: Attempt = { keys: [], done: false };
   try {
     for (const k of keys) {
-      let done = false;
-      for (let attempt = 0; attempt < ATTEMPTS && !done; attempt++) {
+      let record: TakeRecord | null = null;
+      for (let round = 0; round < ATTEMPTS && !record; round++) {
         const doc = await AuthThrottle.findOne({ key: k.key }).lean<Stored>();
         const result = takeState(asState(doc), k.limit, now);
         if (!result.allowed) {
-          for (const t of taken) await refund(t.key, t.limit);
+          await giveBack(attempt);
           return { allowed: false, retryAfterSeconds: result.retryAfterSeconds };
         }
-        done = await writeIfUnchanged(k.key, doc, result.next);
-        if (!done) await backoff();
+        if (await writeIfUnchanged(k.key, doc, result.next)) record = result.record;
+        else await backoff();
       }
-      if (!done) throw new Error("throttle attempt not counted: too much contention");
-      taken.push(k);
+      if (!record) throw new Error("throttle attempt not counted: too much contention");
+      attempt.keys.push({ ...k, record });
     }
   } catch (error) {
-    for (const t of taken) await refund(t.key, t.limit).catch(() => undefined);
+    await giveBack(attempt).catch(() => undefined);
     throw error;
   }
-  return { allowed: true, retryAfterSeconds: 0 };
+  return { allowed: true, attempt };
 }
 
-/** After a verified success: the email key is cleared, every other key gets its attempt back. */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- `now` kept for a uniform signature with takeAttempt
-export async function settleSuccess(keys: ThrottleKey[], _now: Date): Promise<void> {
-  for (const { key, limit } of keys) {
-    if (key.startsWith("email:")) await clearFailures(key);
-    else await refund(key, limit);
+/** After a verified success: the email or reauth key is cleared, every other key gets its attempt back. */
+export async function settleSuccess(attempt: Attempt): Promise<void> {
+  if (attempt.done) return;
+  attempt.done = true;
+  for (const { key, record } of attempt.keys) {
+    if (clearedOnSuccess(key)) await clearFailures(key);
+    else await refund(key, record);
+  }
+}
+
+/** Gives the whole attempt back, as if it never came (nothing was verified). Once only. */
+export async function giveBack(attempt: Attempt): Promise<void> {
+  if (attempt.done) return;
+  attempt.done = true;
+  for (const { key, record } of attempt.keys) await refund(key, record);
+}
+
+/**
+ * Runs the work behind a counted attempt. A full hash gate (HashBusyError) means nothing was
+ * verified, so the attempt is given back (unless already settled) before the error goes on to the
+ * route's 503.
+ */
+export async function refundWhenBusy<T>(attempt: Attempt, run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    if (error instanceof HashBusyError) await giveBack(attempt);
+    throw error;
   }
 }
 

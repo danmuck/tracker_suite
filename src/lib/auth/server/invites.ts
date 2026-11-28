@@ -18,7 +18,7 @@ import type { Session, SessionUser } from "./guard-rules";
 import { hashPassword } from "./password";
 import { newCodeSet } from "./recovery";
 import { endSession, startSession } from "./sessions";
-import { settleSuccess, takeAttempt, throttleKeys } from "./throttle";
+import { refundWhenBusy, settleSuccess, takeAttempt, throttleKeys } from "./throttle";
 import { hashToken, newToken } from "./tokens";
 
 export type InviteSummary = { id: string; email: string; name: string; createdAt: Date; expiresAt: Date };
@@ -101,9 +101,9 @@ export async function acceptInvite(
   now: Date,
   previous: Session | null = null,
 ): Promise<Outcome<{ user: SessionUser; codes: string[]; cookie: string }>> {
-  const keys = throttleKeys(request);
-  const taken = await takeAttempt(keys, now);
+  const taken = await takeAttempt(throttleKeys(request), now);
   if (!taken.allowed) return { kind: "throttled", retryAfterSeconds: taken.retryAfterSeconds };
+  const { attempt } = taken;
 
   const invalid = async (email?: string) => {
     await recordEvent("invite_failed", request, { email });
@@ -119,7 +119,7 @@ export async function acceptInvite(
   const problem = passwordProblem(input.password, { email: pending.email });
   if (problem) return refuse(weakPassword(problem));
 
-  const passwordHash = await hashPassword(input.password);
+  const passwordHash = await refundWhenBusy(attempt, () => hashPassword(input.password));
   const claimed = await AuthToken.findOneAndUpdate(valid, { $set: { usedAt: now } }).lean();
   if (!claimed?.email || !claimed.name) return invalid(pending.email);
 
@@ -143,7 +143,7 @@ export async function acceptInvite(
     throw error;
   }
 
-  await settleSuccess(keys, now);
+  await settleSuccess(attempt);
   if (previous) await endSession(previous.id, previous.user.id);
   const { cookie } = await startSession(userId, request, now);
   await recordEvent("invite_accepted", request, { userId, email: claimed.email });

@@ -61,23 +61,39 @@ export function afterFailure(
 
 type Next = { count: number; windowStart: Date; blockedUntil?: Date; expiresAt: Date };
 
-/** One attempt arriving: refused with the wait left, or allowed with the state to store. */
+/**
+ * What one allowed take did to a key's block: the block it read (none when the state was absent or
+ * stale) and the block it stored. Giving the attempt back restores `before`.
+ */
+export type TakeRecord = { before?: Date; after?: Date };
+
+/** One attempt arriving: refused with the wait left, or allowed with the state to store and its record. */
 export function takeState(
   state: ThrottleState | null,
   limit: number,
   now: Date,
-): { allowed: false; retryAfterSeconds: number } | { allowed: true; next: Next } {
+): { allowed: false; retryAfterSeconds: number } | { allowed: true; next: Next; record: TakeRecord } {
   const decision = throttleDecision(state, limit, now);
   if (!decision.allowed) return { allowed: false, retryAfterSeconds: decision.retryAfterSeconds };
-  return { allowed: true, next: afterFailure(state, limit, now) };
+  const next = afterFailure(state, limit, now);
+  const before = state && !isStale(state, now) ? state.blockedUntil : undefined;
+  return { allowed: true, next, record: { before, after: next.blockedUntil } };
 }
 
-/** The state after giving one counted attempt back, or null when there is nothing to change. */
-export function refundState(state: ThrottleState | null, limit: number): Next | null {
+const sameMoment = (a?: Date, b?: Date) => (a?.getTime() ?? null) === (b?.getTime() ?? null);
+
+/**
+ * The state after giving back the attempt `record` took, or null when there is nothing to change.
+ * The count drops by one and the block is the one read before that take (even an expired one: the
+ * state then turns stale when it did before), so a take and its refund leave the key as it was. When
+ * the stored block is no longer the one that take set, a later attempt set it, and it stays.
+ */
+export function refundState(state: ThrottleState | null, record: TakeRecord): Next | null {
   if (!state || state.count <= 0) return null;
   const count = state.count - 1;
   const next: Next = { count, windowStart: state.windowStart, expiresAt: new Date(0) };
-  if (state.blockedUntil && count >= limit) next.blockedUntil = state.blockedUntil;
+  const blockedUntil = sameMoment(state.blockedUntil, record.after) ? record.before : state.blockedUntil;
+  if (blockedUntil) next.blockedUntil = blockedUntil;
   next.expiresAt = new Date(staleAt(next));
   return next;
 }

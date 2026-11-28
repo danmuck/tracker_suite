@@ -4,7 +4,12 @@ import { recordEvent } from "./events";
 import type { Session, SessionUser } from "./guard-rules";
 import { dummyHash, hashPassword, needsRehash, verifyPassword } from "./password";
 import { endSession, markRecent, startSession } from "./sessions";
-import { settleSuccess, takeAttempt, throttleKeys } from "./throttle";
+import { reauthKeys, refundWhenBusy, settleSuccess, takeAttempt, throttleKeys } from "./throttle";
+
+// Computed as this module loads, so the first unknown-email sign-in also does one Argon2 operation
+// (verify) rather than two (the dummy hash, then verify). A failure here is ignored: the first
+// sign-in that needs it computes it again.
+void dummyHash().catch(() => undefined);
 
 export type SignInResult =
   | { kind: "throttled"; retryAfterSeconds: number }
@@ -32,18 +37,20 @@ export async function signIn(
   now: Date,
   previous: Session | null = null,
 ): Promise<SignInResult> {
-  const keys = throttleKeys(request, input.email);
-  const taken = await takeAttempt(keys, now);
+  const taken = await takeAttempt(throttleKeys(request, input.email), now);
   if (!taken.allowed) return { kind: "throttled", retryAfterSeconds: taken.retryAfterSeconds };
+  const { attempt } = taken;
 
   const user = await AuthUser.findOne({ email: input.email }).select("+passwordHash");
-  const matched = await verifyPassword(user?.passwordHash ?? (await dummyHash()), input.password);
+  const matched = await refundWhenBusy(attempt, async () =>
+    verifyPassword(user?.passwordHash ?? (await dummyHash()), input.password),
+  );
   if (!user || !matched || user.disabledAt) {
     await recordEvent("sign_in_failed", request, { email: input.email });
     return { kind: "refused" };
   }
 
-  await settleSuccess(keys, now);
+  await settleSuccess(attempt);
   if (needsRehash(user.passwordHash)) await rehash(String(user._id), user.passwordHash, input.password);
   if (previous) await endSession(previous.id, previous.user.id);
   const { cookie } = await startSession(String(user._id), request, now);
@@ -57,20 +64,25 @@ export async function signIn(
 
 export type ReauthResult = { kind: "throttled"; retryAfterSeconds: number } | { kind: "refused" } | { kind: "ok" };
 
-/** Verifies the signed-in person's password and marks the session as recently signed in. */
+/**
+ * Verifies the signed-in person's password and marks the session as recently signed in. Throttled
+ * on the person's own reauth key (see reauthKeys), not the sign-in key.
+ */
 export async function reauth(request: Request, session: Session, password: string, now: Date): Promise<ReauthResult> {
-  const keys = throttleKeys(request, session.user.email);
-  const taken = await takeAttempt(keys, now);
+  const taken = await takeAttempt(reauthKeys(request, session.user.id), now);
   if (!taken.allowed) return { kind: "throttled", retryAfterSeconds: taken.retryAfterSeconds };
+  const { attempt } = taken;
 
   const user = await AuthUser.findById(session.user.id).select("+passwordHash");
-  const matched = await verifyPassword(user?.passwordHash ?? (await dummyHash()), password);
+  const matched = await refundWhenBusy(attempt, async () =>
+    verifyPassword(user?.passwordHash ?? (await dummyHash()), password),
+  );
   if (!user || !matched || user.disabledAt) {
     await recordEvent("reauth_failed", request, { userId: session.user.id, email: session.user.email });
     return { kind: "refused" };
   }
 
-  await settleSuccess(keys, now);
+  await settleSuccess(attempt);
   if (!(await markRecent(session.id, session.user.id, now))) return { kind: "refused" };
   return { kind: "ok" };
 }

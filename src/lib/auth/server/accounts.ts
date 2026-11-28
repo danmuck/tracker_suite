@@ -9,7 +9,7 @@ import { dummyHash, hashPassword, verifyPassword } from "./password";
 import { newCodeSet } from "./recovery";
 import { sessionState } from "./session-rules";
 import { endOtherSessions, endSession, startSession } from "./sessions";
-import { settleSuccess, takeAttempt, throttleKeys } from "./throttle";
+import { reauthKeys, refundWhenBusy, settleSuccess, takeAttempt } from "./throttle";
 
 const WRONG_PASSWORD = { status: 400 as const, error: "Current password is incorrect" };
 
@@ -26,35 +26,38 @@ export async function changePassword(
   const problem = passwordProblem(input.password, { email: session.user.email });
   if (problem) return refuse(weakPassword(problem));
 
-  const keys = throttleKeys(request, session.user.email);
-  const taken = await takeAttempt(keys, now);
-  if (!taken.allowed) return { kind: "throttled", retryAfterSeconds: taken.retryAfterSeconds };
-
   const userId = session.user.id;
-  const user = await AuthUser.findById(userId).select("+passwordHash");
-  const matched = await verifyPassword(user?.passwordHash ?? (await dummyHash()), input.currentPassword);
-  if (!user || !matched || user.disabledAt) {
-    await recordEvent("password_change_failed", request, { userId, email: session.user.email });
-    return refuse(WRONG_PASSWORD);
-  }
-  await settleSuccess(keys, now);
+  const taken = await takeAttempt(reauthKeys(request, userId), now);
+  if (!taken.allowed) return { kind: "throttled", retryAfterSeconds: taken.retryAfterSeconds };
+  const { attempt } = taken;
 
-  const passwordHash = await hashPassword(input.password);
-  // Only over the hash just verified: a password changed meanwhile is not silently overwritten.
-  const written = await AuthUser.updateOne(
-    { _id: userId, passwordHash: user.passwordHash },
-    { $set: { passwordHash, passwordChangedAt: now } },
-  );
-  if (written.matchedCount !== 1) {
-    await recordEvent("password_change_failed", request, { userId, email: session.user.email });
-    return refuse(WRONG_PASSWORD);
-  }
+  return refundWhenBusy(attempt, async () => {
+    const user = await AuthUser.findById(userId).select("+passwordHash");
+    const matched = await verifyPassword(user?.passwordHash ?? (await dummyHash()), input.currentPassword);
+    if (!user || !matched || user.disabledAt) {
+      await recordEvent("password_change_failed", request, { userId, email: session.user.email });
+      return refuse(WRONG_PASSWORD);
+    }
 
-  await endOtherSessions(userId, session.id);
-  await endSession(session.id, userId);
-  await recordEvent("password_changed", request, { userId, email: session.user.email });
-  const { cookie } = await startSession(userId, request, now);
-  return { kind: "ok", cookie };
+    // Hashed before the attempt is settled: a full hash gate gives the attempt back.
+    const passwordHash = await hashPassword(input.password);
+    await settleSuccess(attempt);
+    // Only over the hash just verified: a password changed meanwhile is not silently overwritten.
+    const written = await AuthUser.updateOne(
+      { _id: userId, passwordHash: user.passwordHash },
+      { $set: { passwordHash, passwordChangedAt: now } },
+    );
+    if (written.matchedCount !== 1) {
+      await recordEvent("password_change_failed", request, { userId, email: session.user.email });
+      return refuse(WRONG_PASSWORD);
+    }
+
+    await endOtherSessions(userId, session.id);
+    await endSession(session.id, userId);
+    await recordEvent("password_changed", request, { userId, email: session.user.email });
+    const { cookie } = await startSession(userId, request, now);
+    return { kind: "ok" as const, cookie };
+  });
 }
 
 /** Replaces every recovery code with a new set, shown once. */

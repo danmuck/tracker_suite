@@ -1,6 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ADDRESS_LIMIT, EMAIL_LIMIT, WINDOW_MS, afterFailure, refundState, takeState, throttleDecision } from "./throttle-rules";
+import {
+  ADDRESS_LIMIT,
+  EMAIL_LIMIT,
+  WINDOW_MS,
+  afterFailure,
+  refundState,
+  takeState,
+  throttleDecision,
+  type ThrottleState,
+} from "./throttle-rules";
 
 const T0 = new Date("2026-01-01T00:00:00Z");
 const at = (ms: number) => new Date(T0.getTime() + ms);
@@ -112,27 +121,61 @@ test("takeState: limit sequential takes are allowed, the next is refused with 60
   assert.deepEqual(refused, { allowed: false, retryAfterSeconds: 60 });
 });
 
-test("refundState: giving back the limit-th attempt removes the block", () => {
-  let state = null as ReturnType<typeof afterFailure> | null;
-  for (let i = 0; i < EMAIL_LIMIT; i++) state = afterFailure(state, EMAIL_LIMIT, T0);
-  assert.ok(state?.blockedUntil);
-  const back = refundState(state, EMAIL_LIMIT);
-  assert.equal(back?.count, EMAIL_LIMIT - 1);
+/** Takes one attempt on `state` at `now` (it must be allowed) and returns the new state and its record. */
+function take(state: Recorded | ThrottleState | null, now: Date) {
+  const r = takeState(state, EMAIL_LIMIT, now);
+  assert.equal(r.allowed, true);
+  if (!r.allowed) throw new Error("refused");
+  return r;
+}
+
+const shape = (s: { count: number; windowStart: Date; blockedUntil?: Date } | null) =>
+  s && { count: s.count, windowStart: s.windowStart, blockedUntil: s.blockedUntil };
+
+test("refundState: take then refund on a fresh key leaves count 0 and no block", () => {
+  const { next, record } = take(null, T0);
+  const back = refundState(next, record);
+  assert.equal(back?.count, 0);
   assert.equal(back?.blockedUntil, undefined);
 });
 
-test("refundState: a count still at or above the limit keeps the block", () => {
-  let state = null as ReturnType<typeof afterFailure> | null;
-  for (let i = 0; i < EMAIL_LIMIT + 1; i++) state = afterFailure(state, EMAIL_LIMIT, T0);
-  const back = refundState(state, EMAIL_LIMIT);
+test("refundState: count 6 with an expired block, take, refund: the state read before the take", () => {
+  const prior: ThrottleState = { count: 6, windowStart: T0, blockedUntil: at(60_000) };
+  const now = at(120_000);
+  const { next, record } = take(prior, now);
+  assert.equal(next.count, 7);
+  assert.ok(next.blockedUntil && next.blockedUntil.getTime() > now.getTime(), "the take stored a fresh block");
+  const back = refundState(next, record);
+  assert.deepEqual(shape(back), shape(prior));
+  assert.equal(back?.expiresAt.getTime(), at(60_000).getTime() + WINDOW_MS, "still stale 15 minutes after the old block, as before");
+});
+
+test("refundState: giving back the limit-th attempt removes the block it set", () => {
+  let state: Recorded | null = null;
+  for (let i = 0; i < EMAIL_LIMIT - 1; i++) state = afterFailure(state, EMAIL_LIMIT, T0);
+  const before = shape(state);
+  const { next, record } = take(state, T0);
+  assert.ok(next.blockedUntil);
+  const back = refundState(next, record);
+  assert.equal(back?.count, EMAIL_LIMIT - 1);
+  assert.deepEqual(shape(back), before);
+});
+
+test("refundState: when another attempt changed the block since this take, that block stays", () => {
+  const { next, record } = take({ count: EMAIL_LIMIT - 1, windowStart: T0 }, T0);
+  // a later attempt on the same key took after this one and stored its own, longer block
+  const later = take({ ...next, blockedUntil: undefined }, at(1000)).next;
+  const stored: ThrottleState = { count: later.count, windowStart: later.windowStart, blockedUntil: later.blockedUntil };
+  const back = refundState(stored, record);
   assert.equal(back?.count, EMAIL_LIMIT);
-  assert.deepEqual(back?.blockedUntil, state?.blockedUntil);
+  assert.deepEqual(back?.blockedUntil, later.blockedUntil);
 });
 
 test("refundState: nothing to give back at 0 or with no state; expiresAt follows the new state", () => {
-  assert.equal(refundState(null, EMAIL_LIMIT), null);
-  assert.equal(refundState({ count: 0, windowStart: T0 }, EMAIL_LIMIT), null);
-  const back = refundState({ count: 2, windowStart: T0 }, EMAIL_LIMIT);
+  const record = { before: undefined, after: undefined };
+  assert.equal(refundState(null, record), null);
+  assert.equal(refundState({ count: 0, windowStart: T0 }, record), null);
+  const back = refundState({ count: 2, windowStart: T0 }, record);
   assert.equal(back?.count, 1);
   assert.equal(back?.expiresAt.getTime(), T0.getTime() + WINDOW_MS);
 });
