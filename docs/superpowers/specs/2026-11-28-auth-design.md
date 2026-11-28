@@ -265,3 +265,23 @@ Before `claim-data --apply` on real data: take a `mongodump`, stop every server,
 - Scratch server: `MONGODB_URI=mongodb://localhost:27017/tracker_scratch NEXT_DIST_DIR=.next-scratch npx next dev -p 3031`. Run `claim-data` and `create-admin` there, then in a browser: sign in, invite a second person, accept in a separate browser profile, confirm each sees only their own data in every module, recover with a code, use an admin reset link, end a session from the account page.
 - With `curl`: a write with no cookie gets 401; a write with another site's `Origin` gets 403; repeated wrong passwords get 429; a known and an unknown email get the same answer.
 - `npm run build:static` passes its checks (no `out/api`, no secrets in `out/`).
+
+### Added after the final review of stage 2
+
+The final whole-branch review changed these points; they stand as part of the design.
+
+- A password change replaces the recovery codes (the new set is shown once) and cancels unused reset links. Recovery by code and use of a reset link cancel unused reset links too.
+- A session created before the account's last password change is refused. Regenerating recovery codes is refused the same way.
+- Confirming the password inside a session (and the current-password check of a password change) is throttled on its own key, `reauth:<user id>`, not on the sign-in key for the email.
+- The Argon2 queue holds at most 32 waiting jobs. Past that, the route answers 503 with `Retry-After: 2`, and the throttle attempt is given back.
+- Sign-in and recovery accept any stored address. The email format is checked where an address is created: invites and `create-admin`.
+- Every module API answer carries `Cache-Control: no-store`.
+- Finance refuses an account id in a request body that names no account of the caller (transactions, recurring transfers, linked accounts). Figure still stores an unknown `workoutId` on a workout log, because its parity transcript (step L02) fixes that behaviour.
+
+Carry to stage 3, in addition to the list above:
+
+- A stranger who knows an email can keep its sign-in throttled with about one request an hour. Recovery by code shares that key. `reset-password` clears it. A fix needs a per-browser bucket or keying on email plus address behind a trusted proxy.
+- The admin activity list shows the newest 100 events without a filter, so a burst of failed sign-ins can hide an account change.
+- The four auth models other than `AuthUser` get their indexes from `autoIndex` only. With `autoIndex: false` they must be built on purpose; the unique index on `AuthThrottle.key` is what limits parallel first attempts.
+- On `localhost` the session cookie is shared by every port.
+- `claim-data` blocks when the admin already has a Cash account (created by opening Finance before the claim); its message should name the record to remove.
