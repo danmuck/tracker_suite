@@ -68,10 +68,101 @@ test("every edgectl route handler calls adminOnly( before any other statement", 
   assert.ok(handlers >= 28, `checked ${handlers} handlers`);
 });
 
-test("every auth route calls guard(", () => {
-  const files = filesUnder(join(API_DIR, "auth"), (n) => n === "route.ts");
-  assert.ok(files.length > 0);
-  for (const file of files) assert.match(readFileSync(file, "utf8"), /\bguard\(/, `${rel(file)} calls guard(`);
+// Each exported handler of a route file with the source of its body (up to the next export).
+function handlersOf(file: string): { name: string; params: string; body: string }[] {
+  const source = readFileSync(file, "utf8");
+  const found = [...source.matchAll(HANDLER)];
+  return found.map((match, i) => {
+    const start = match.index + match[0].length;
+    const end = i + 1 < found.length ? found[i + 1].index : source.length;
+    return { name: match[1], params: match[2], body: source.slice(start, end) };
+  });
+}
+
+const AUTH_DIR = join(API_DIR, "auth");
+const authPath = (file: string) => relative(AUTH_DIR, file).split(sep).slice(0, -1).join("/");
+
+test("every auth route handler awaits guard(request, ...) before anything else it awaits", () => {
+  const files = filesUnder(AUTH_DIR, (n) => n === "route.ts");
+  assert.ok(files.length >= 18, `found ${files.length} auth route files`);
+  let handlers = 0;
+  for (const file of files) {
+    const source = readFileSync(file, "utf8");
+    const found = handlersOf(file);
+    assert.ok(found.length > 0, `${rel(file)}: no exported handler`);
+    assert.equal(found.length, source.split(/^export /m).length - 1, `${rel(file)}: an export is not a handler function`);
+    for (const { name, params, body } of found) {
+      assert.match(params, /^request: Request\b/, `${rel(file)} ${name}: first parameter is request: Request`);
+      const firstAwait = body.match(/await [^;]*/)?.[0] ?? "";
+      assert.match(firstAwait, /^await guard\(request, \{/, `${rel(file)} ${name}: the first await is the guard`);
+      handlers++;
+    }
+  }
+  assert.ok(handlers >= 19, `checked ${handlers} handlers`);
+});
+
+// What each auth route asks guard() for. Dropping `admin` or `recent` from a route fails here.
+const AUTH_NEEDS: Record<string, string[]> = {
+  "GET events": ["admin"],
+  "POST invite/accept": ["body"],
+  "GET invites": ["admin"],
+  "POST invites": ["admin", "recent", "body"],
+  "DELETE invites/[id]": ["admin"],
+  "POST password": ["session", "recent", "body"],
+  "POST reauth": ["session", "body"],
+  "POST recover": ["body"],
+  "POST recovery-codes": ["session", "recent"],
+  "POST reset/use": ["body"],
+  "POST resets": ["admin", "recent", "body"],
+  "GET session": [],
+  "GET sessions": ["session"],
+  "DELETE sessions/[id]": ["session"],
+  "POST sign-in": ["body"],
+  "POST sign-out": ["session"],
+  "GET users": ["admin"],
+  "POST users/[id]/disable": ["admin", "recent"],
+  "POST users/[id]/enable": ["admin", "recent"],
+};
+
+test("each auth route asks guard() for exactly its listed needs", () => {
+  const seen: Record<string, string[]> = {};
+  for (const file of filesUnder(AUTH_DIR, (n) => n === "route.ts")) {
+    for (const { name, body } of handlersOf(file)) {
+      const literal = body.match(/await guard\(request, \{([^}]*)\}\)/);
+      assert.ok(literal, `${rel(file)} ${name}: guard( is not called with an object literal`);
+      const entries = literal[1].split(",").map((e) => e.trim()).filter(Boolean);
+      for (const entry of entries) assert.match(entry, /^\w+: true$/, `${rel(file)} ${name}: need "${entry}" is not a plain true flag`);
+      seen[`${name} ${authPath(file)}`] = entries.map((e) => e.split(":")[0]).sort();
+    }
+  }
+  const expected = Object.fromEntries(Object.entries(AUTH_NEEDS).map(([k, v]) => [k, [...v].sort()]));
+  assert.deepEqual(seen, expected);
+});
+
+test("every module route file outside auth/ and edgectl/ only exports serve( handlers", () => {
+  const files = filesUnder(API_DIR, (n) => n === "route.ts").filter((f) => {
+    const top = relative(API_DIR, f).split(sep)[0];
+    return top !== "auth" && top !== "edgectl";
+  });
+  assert.ok(files.length >= 40, `found ${files.length} module route files`);
+  const SERVE_IMPORT = 'import { serve } from "@/lib/data/serve";';
+  const SERVE_EXPORT = /^export const (GET|POST|PUT|PATCH|DELETE) = serve\("(\1)", "[^"]+"\);$/;
+  for (const file of files) {
+    const source = readFileSync(file, "utf8");
+    assert.doesNotMatch(source, /from ["'](@\/models\/|mongoose)/, `${rel(file)} imports a model or mongoose`);
+    const lines = source.split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("//"));
+    for (const line of lines) {
+      if (line.startsWith("import ")) assert.equal(line, SERVE_IMPORT, `${rel(file)}: an import other than serve`);
+      else assert.match(line, SERVE_EXPORT, `${rel(file)}: "${line}" is not a serve( export`);
+    }
+    assert.ok(lines.some((l) => SERVE_EXPORT.test(l)), `${rel(file)}: no serve( export`);
+  }
+});
+
+test("serve.ts builds every answer through the one no-store helper", () => {
+  const source = readFileSync(join(SRC, "lib", "data", "serve.ts"), "utf8");
+  assert.equal((source.match(/NextResponse\.json\(/g) ?? []).length, 1, "NextResponse.json( appears once, in answer()");
+  assert.match(source, /function answer\([^)]*\)[^{]*\{\s*const response = NextResponse\.json\([^;]*;\s*response\.headers\.set\("Cache-Control", "no-store"\);/);
 });
 
 test("no file under src/ sets strictQuery", () => {

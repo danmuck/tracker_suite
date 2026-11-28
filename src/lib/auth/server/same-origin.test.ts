@@ -72,3 +72,13 @@ test("origin problems come before content-type problems", () => {
   const h = headers({ host: "app.test", origin: "https://evil.example", "content-type": "text/plain" });
   assert.equal(sameOriginProblem(h, POST)?.status, 403);
 });
+
+test("Sec-Fetch-Site same-origin alone, with a session cookie, passes", () => {
+  const h = headers({ host: "app.test", "sec-fetch-site": "same-origin", ...JSON_TYPE });
+  assert.equal(sameOriginProblem(h, POST), null);
+});
+
+test("an Origin naming the scheme's default port matches a Host without one", () => {
+  const h = headers({ host: "app.test", origin: "https://app.test:443", ...JSON_TYPE });
+  assert.equal(sameOriginProblem(h, POST), null);
+});

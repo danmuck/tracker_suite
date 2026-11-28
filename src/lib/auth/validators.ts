@@ -3,7 +3,8 @@
 // (so it is refused before any hashing).
 import { z } from "zod";
 
-const email = z.string().trim().toLowerCase().min(1).max(254);
+// Trimmed and lowercased first, so the checks see the address as it is stored.
+const email = z.string().trim().toLowerCase().min(1).max(254).email("Enter a valid email address");
 const password = z.string().min(1).max(512);
 const token = z.string().min(1).max(256);
 
