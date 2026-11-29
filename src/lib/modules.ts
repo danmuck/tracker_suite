@@ -29,6 +29,8 @@ export interface NavItem {
   icon: LucideIcon;
   /** Pages that belong to this section without being under its path, such as a detail page */
   also?: string[];
+  /** Drawn at the right end of the tab strip, apart from the other tabs */
+  end?: boolean;
 }
 
 export interface ModuleConfig {
@@ -52,10 +54,10 @@ export const modules: ModuleConfig[] = [
     navItems: [
       { href: "/finance", label: "Dashboard", icon: LayoutDashboard },
       { href: "/finance/calendar", label: "Calendar", icon: CalendarDays },
-      { href: "/finance/accounts", label: "Accounts", icon: Wallet },
-      { href: "/finance/transactions", label: "Transactions", icon: ArrowRightLeft },
       { href: "/finance/projections", label: "Projections", icon: TrendingUp },
-      { href: "/finance/datasheet", label: "Datasheet", icon: Calculator },
+      { href: "/finance/accounts", label: "Accounts", icon: Wallet, end: true },
+      { href: "/finance/transactions", label: "Transactions", icon: ArrowRightLeft, end: true },
+      { href: "/finance/datasheet", label: "Datasheet", icon: Calculator, end: true },
     ],
     browserData: true,
   },

@@ -25,6 +25,7 @@ export function ModuleTabs() {
         href: item.href,
         label: item.label,
         icon: item.icon,
+        end: item.end,
         active: isNavItemActive(mod, item, pathname),
       }))}
     />
