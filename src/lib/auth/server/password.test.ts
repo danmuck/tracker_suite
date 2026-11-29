@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { hash as argonHash } from "@node-rs/argon2";
+import { HashBusyError, MAX_WAITING, hashGate } from "./hash-gate";
 import { dummyHash, hashPassword, needsRehash, verifyPassword } from "./password";
 
 const PASSWORD = "correct horse battery";
@@ -49,4 +50,29 @@ test("a full-width password verifies against its ASCII form", async () => {
   const fullWidth = Array.from(ascii, (c) => (c === " " ? "\u3000" : String.fromCodePoint(c.codePointAt(0)! + 0xfee0))).join("");
   assert.equal(await verifyPassword(await hashPassword(fullWidth), ascii), true);
   assert.equal(await verifyPassword(await hashPassword(ascii), fullWidth), true);
+});
+
+test("input over 512 characters is refused before hashing", async () => {
+  const long = "a".repeat(513);
+  await assert.rejects(() => hashPassword(long), /too long/);
+  const hash = await hashPassword(PASSWORD);
+  assert.equal(await verifyPassword(hash, long), false);
+  assert.ok(await hashPassword("a".repeat(512)));
+});
+
+test("a full gate is HashBusyError from both hashPassword and verifyPassword, never a false verify", async () => {
+  const hash = await hashPassword(PASSWORD);
+  const releases: Array<() => void> = [];
+  const held = Array.from({ length: 2 + MAX_WAITING }, () =>
+    hashGate(() => new Promise<void>((resolve) => releases.push(resolve))),
+  );
+  await new Promise((r) => setImmediate(r));
+  await assert.rejects(verifyPassword(hash, PASSWORD), HashBusyError);
+  await assert.rejects(hashPassword(PASSWORD), HashBusyError);
+  while (releases.length) {
+    releases.shift()!();
+    await new Promise((r) => setImmediate(r));
+  }
+  await Promise.all(held);
+  assert.equal(await verifyPassword(hash, PASSWORD), true);
 });

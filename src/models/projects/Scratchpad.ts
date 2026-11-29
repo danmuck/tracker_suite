@@ -10,7 +10,7 @@ export interface IScratchpad extends Document {
 
 const ScratchpadSchema = new Schema<IScratchpad>(
   {
-    ownerId: { type: String },
+    ownerId: { type: String, required: true },
     projectId: { type: Schema.Types.ObjectId, ref: "Project", required: true },
     content: { type: String, default: "" },
   },

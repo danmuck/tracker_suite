@@ -13,6 +13,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { goTo } from "@/components/auth/go-to";
+import { useSession } from "@/hooks/auth/use-session";
 import { clearBrowserData, loadSampleData } from "@/lib/demo";
 import { getBrowserStorage, getBrowserStore, runExclusive } from "@/lib/data/local";
 import { IS_DEMO, setDataSource, useResolvedDataSource } from "@/lib/data/mode";
@@ -43,6 +45,18 @@ async function clearAllData() {
 
 export function DataSourceSwitch() {
   const source = useResolvedDataSource();
+  const { user } = useSession();
+
+  // My data needs a session: signed out, go to sign-in and come back here instead of switching.
+  // While the session is still loading, switch as before.
+  const chooseMyData = () => {
+    if (user === null) {
+      const { pathname, search } = window.location;
+      goTo("/login?next=" + encodeURIComponent(pathname + search));
+      return;
+    }
+    setDataSource("server");
+  };
   // Until the saved source is known, show the button without a badge or menu (same on server and first client render).
   if (source === null) {
     return (
@@ -70,7 +84,7 @@ export function DataSourceSwitch() {
           <>
             <DropdownMenuCheckboxItem
               checked={!inBrowser}
-              onSelect={() => setDataSource("server")}
+              onSelect={chooseMyData}
             >
               My data
             </DropdownMenuCheckboxItem>

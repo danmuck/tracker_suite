@@ -8,57 +8,22 @@
 
 import mongoose from "mongoose";
 import AuthUser from "@/models/auth/AuthUser";
-import { normalizePassword, passwordProblem } from "@/lib/auth/password-rules";
+import { confirmedPasswordProblem } from "@/lib/auth/password-rules";
+import { emailAddressProblem } from "@/lib/auth/validators";
 import { hashPassword } from "@/lib/auth/server/password";
-import { feedHidden, startHidden } from "@/lib/auth/server/hidden-input";
 import { generateRecoveryCodes } from "@/lib/auth/server/recovery-codes";
 import { flagValue, parseTarget } from "@/lib/auth/server/script-target";
+import { readHidden } from "./read-hidden";
 import { connectTo } from "./target";
-
-// What followed a newline in the chunk that ended the previous line (a paste), for the next prompt.
-let pending = "";
-
-/** Reads one line from the terminal with echo off. Only called when stdin is a TTY. Keys: feedHidden. */
-function readHidden(prompt: string): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const stdin = process.stdin;
-    process.stdout.write(prompt);
-    stdin.setRawMode(true);
-    stdin.resume();
-    stdin.setEncoding("utf8");
-    let reader = startHidden();
-    let finished = false;
-    const finish = (fn: () => void) => {
-      finished = true;
-      stdin.setRawMode(false);
-      stdin.pause();
-      stdin.removeListener("data", onData);
-      process.stdout.write("\n");
-      fn();
-    };
-    const onData = (chunk: string) => {
-      if (finished) return;
-      const result = feedHidden(reader, chunk);
-      if (result.status === "reading") reader = result.reader;
-      else if (result.status === "done") {
-        pending = result.rest;
-        finish(() => resolve(result.value));
-      } else finish(() => reject(new Error("Cancelled")));
-    };
-    stdin.on("data", onData);
-    if (pending) {
-      const leftover = pending;
-      pending = "";
-      onData(leftover);
-    }
-  });
-}
 
 async function main() {
   const target = parseTarget(process.argv.slice(2));
   const email = flagValue(target.rest, "--email")?.trim().toLowerCase();
   const name = flagValue(target.rest, "--name")?.trim();
   if (!email || !name) throw new Error("--email and --name are required");
+  // The same rule as an invite: a new account's address is always an email address
+  const emailProblem = emailAddressProblem(email);
+  if (emailProblem) throw new Error(`Refusing --email: ${emailProblem}`);
   if (!process.stdin.isTTY) throw new Error("Refusing: stdin is not a terminal, so the password cannot be read safely. Run this in a terminal.");
 
   await connectTo(target);
@@ -70,8 +35,7 @@ async function main() {
 
     const password = await readHidden("Password: ");
     const again = await readHidden("Password again: ");
-    if (normalizePassword(password) !== normalizePassword(again)) throw new Error("The two passwords differ");
-    const problem = passwordProblem(password, { email });
+    const problem = confirmedPasswordProblem(password, again, { email });
     if (problem) throw new Error(problem);
 
     const { codes, hashes } = generateRecoveryCodes();

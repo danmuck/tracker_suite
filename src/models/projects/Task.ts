@@ -16,7 +16,7 @@ export interface ITask extends Document {
 
 const TaskSchema = new Schema<ITask>(
   {
-    ownerId: { type: String },
+    ownerId: { type: String, required: true },
     projectId: { type: Schema.Types.ObjectId, ref: "Project", required: true },
     title: { type: String, required: true, trim: true },
     description: { type: String, trim: true },

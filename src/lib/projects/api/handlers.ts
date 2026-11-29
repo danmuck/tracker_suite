@@ -169,13 +169,15 @@ export const updateScratchpad: Handler = async ({ store, params, body }) => {
   if (!project) return notFound(PROJECT);
   const parsed = scratchpadSchema.safeParse(body);
   if (!parsed.success) return invalid(parsed.error);
-  return ok(
-    await scratchpads(store).updateOne(
-      { projectId: project._id },
-      { $set: { content: parsed.data.content } },
-      { upsert: true },
-    ),
-  );
+  const upsert = () =>
+    scratchpads(store).updateOne({ projectId: project._id }, { $set: { content: parsed.data.content } }, { upsert: true });
+  try {
+    return ok(await upsert());
+  } catch (err) {
+    // Two first saves can both try to create the project's one scratchpad; the loser retries as an update.
+    if (!(err instanceof ConflictError)) throw err;
+    return ok(await upsert());
+  }
 };
 
 // ── Tasks ──

@@ -2,7 +2,7 @@
 // Pure: no framework, browser or server imports.
 
 import { escapeRegex, fail, invalid, isId, notFound, ok, setAndUnset, type Handler } from "@/lib/data/api";
-import type { BaseDoc, Collection, Store } from "@/lib/data/store";
+import { ConflictError, type BaseDoc, type Collection, type Store } from "@/lib/data/store";
 import {
   LISTING_OPTIONAL_FIELDS,
   LISTING_STATUSES,
@@ -118,10 +118,16 @@ export const getSettings: Handler = async ({ store }) =>
 export const saveSettings: Handler = async ({ store, body }) => {
   const parsed = settingsSchema.safeParse(body);
   if (!parsed.success) return invalid(parsed.error);
-  await settings(store).updateOne(
-    { key: SETTINGS_RECORD_KEY },
-    setAndUnset(parsed.data, SETTINGS_OPTIONAL_FIELDS),
-    { upsert: true },
-  );
+  const upsert = () =>
+    settings(store).updateOne({ key: SETTINGS_RECORD_KEY }, setAndUnset(parsed.data, SETTINGS_OPTIONAL_FIELDS), {
+      upsert: true,
+    });
+  try {
+    await upsert();
+  } catch (err) {
+    // Two first saves can both try to create the owner's one settings record; the loser retries as an update.
+    if (!(err instanceof ConflictError)) throw err;
+    await upsert();
+  }
   return ok(settingsBody(await settings(store).findOne({ key: SETTINGS_RECORD_KEY })));
 };

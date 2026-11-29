@@ -227,6 +227,10 @@ export const createTransaction: Handler = async ({ store, body, now }) => {
         }
       }
     }
+  } else {
+    // A debit or credit needs one of this owner's accounts: an unknown (or another owner's) id is never stored.
+    sourceAccount = await findAccount(acc, validated.accountId);
+    if (!sourceAccount) return fail(400, "Account not found");
   }
 
   const isFuture = isFutureDated(validated.date, now);
@@ -254,8 +258,7 @@ export const createTransaction: Handler = async ({ store, body, now }) => {
         ]);
       }
     } else {
-      const account = await findAccount(acc, validated.accountId); // T6
-      const isDebt = isDebtType(account?.type);
+      const isDebt = isDebtType(sourceAccount?.type); // T6: read above
       // Debt/card: a credit (payment) lowers what is owed, a debit (charge) raises it; bank: the reverse
       let balanceChange: number;
       if (isDebt) {
@@ -312,6 +315,14 @@ export const updateTransaction: Handler = async ({ store, params, body, now }) =
     // T15
     [sourceAccount, destAccount] = await Promise.all([findAccount(acc, validated.accountId), findAccount(acc, toAccountId)]);
     if (!sourceAccount || !destAccount) return fail(400, "Source or destination account not found");
+  } else if (validated.type === "transfer") {
+    // A recurring transfer moves no balance now, but its rule will: both ends must be this owner's.
+    assertId(toAccountId);
+    const [source, dest] = await Promise.all([findAccount(acc, validated.accountId), findAccount(acc, toAccountId)]);
+    if (!source || !dest) return fail(400, "Source or destination account not found");
+  } else if (!(await findAccount(acc, validated.accountId))) {
+    // As on create: a debit or credit is never moved onto an unknown (or another owner's) account.
+    return fail(400, "Account not found");
   }
   const fields = transactionFields(validated, newAmountInCents, shouldApplyNew); // asserts toAccountId when present
 

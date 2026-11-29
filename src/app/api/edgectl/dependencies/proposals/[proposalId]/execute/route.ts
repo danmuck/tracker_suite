@@ -1,11 +1,13 @@
 import { mirageRequest } from "@/lib/edgectl/server/client";
-import { forward, invalid, readJson, refuseCrossSite } from "@/lib/edgectl/server/respond";
+import { adminOnly, forward, invalid, readJson, refuseCrossSite } from "@/lib/edgectl/server/respond";
 import { dependencyProposalSchema, executeSchema, pathId } from "@/lib/edgectl/validators";
 
 // Execute an approved proposal: the Ghost really installs software on its host. The body must
 // repeat the proposal id, so this can only be the result of the confirmation dialog. Takes minutes;
 // never retried and never called by a test.
 export async function POST(request: Request, ctx: { params: Promise<{ proposalId: string }> }) {
+  const denied = await adminOnly(request);
+  if (denied) return denied;
   const refused = refuseCrossSite(request, { body: true });
   if (refused) return refused;
   const id = pathId.safeParse((await ctx.params).proposalId);

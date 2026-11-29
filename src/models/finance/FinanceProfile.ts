@@ -31,7 +31,7 @@ function stepSchema(field: string) {
 
 const FinanceProfileSchema = new Schema<IFinanceProfile>(
   {
-    ownerId: { type: String },
+    ownerId: { type: String, required: true },
     filingStatus: { type: String, enum: FILING_STATUSES, default: "single" },
     hoursPerWeek: { type: Number, default: 40 },
     nycResident: { type: Boolean, default: false },

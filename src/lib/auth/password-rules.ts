@@ -81,3 +81,12 @@ export function passwordProblem(typed: string, context?: { email?: string }): st
   }
   return null;
 }
+
+/**
+ * For a new password typed twice (the terminal scripts): a message when the two differ once
+ * normalised, otherwise passwordProblem's answer for it.
+ */
+export function confirmedPasswordProblem(typed: string, again: string, context?: { email?: string }): string | null {
+  if (normalizePassword(typed) !== normalizePassword(again)) return "The two passwords differ";
+  return passwordProblem(typed, context);
+}

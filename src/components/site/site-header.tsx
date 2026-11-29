@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { LayoutDashboard } from "lucide-react";
+import { UserMenu } from "@/components/auth/user-menu";
 import { Logo } from "@/components/brand/logo";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { SidebarTrigger } from "@/components/ui/sidebar";
@@ -59,6 +60,7 @@ export function SiteHeader() {
 						</Link>
 					)}
 					<ThemeToggle />
+					<UserMenu />
 				</div>
 			</div>
 		</header>

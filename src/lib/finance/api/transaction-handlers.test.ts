@@ -355,6 +355,43 @@ test("golden T19, T22, T42: a missing account is 400; a malformed accountId is 5
   assert.deepEqual([t.writes("accounts"), t.writes("transactions")], after);
 });
 
+test("a debit or credit naming an account the owner does not have is the 400 on create and update, and writes nothing", async () => {
+  const missing = "b".repeat(24);
+  const before = [t.writes("accounts"), t.writes("transactions")];
+  for (const type of ["debit", "credit"]) {
+    assert.deepEqual(await t.call("POST", "/api/transactions", body({ type, accountId: missing })), { status: 400, body: { error: "Account not found" } });
+    const recurring = { type, accountId: missing, isRecurring: true, recurrenceRule: { frequency: "monthly", startDate: "2026-11-01" } };
+    assert.deepEqual(await t.call("POST", "/api/transactions", body(recurring)), { status: 400, body: { error: "Account not found" } });
+  }
+  assert.deepEqual([t.writes("accounts"), t.writes("transactions")], before);
+  const made = await post();
+  const after = [t.writes("accounts"), t.writes("transactions")];
+  assert.deepEqual(await t.call("PUT", `/api/transactions/${made._id}`, body({ accountId: missing })), { status: 400, body: { error: "Account not found" } });
+  assert.deepEqual([t.writes("accounts"), t.writes("transactions")], after);
+  assert.equal((await tx().findById(made._id))?.accountId, bank._id);
+});
+
+test("a PUT that makes or keeps a recurring transfer naming an account the owner does not have is the 400, and writes nothing", async () => {
+  const missing = "b".repeat(24);
+  const rule = { frequency: "monthly", startDate: "2026-11-01" };
+  const recurring = await post({ type: "transfer", toAccountId: loan._id, isRecurring: true, recurrenceRule: rule });
+  const plain = await post();
+  const before = [t.writes("accounts"), t.writes("transactions")];
+  const refused = { status: 400, body: { error: "Source or destination account not found" } };
+  for (const [id, over] of [
+    [recurring._id, { type: "transfer", toAccountId: missing, isRecurring: true, recurrenceRule: rule }],
+    [recurring._id, { type: "transfer", accountId: missing, toAccountId: loan._id, isRecurring: true, recurrenceRule: rule }],
+    [plain._id, { type: "transfer", toAccountId: missing, isRecurring: true, recurrenceRule: rule }],
+  ] as const) {
+    assert.deepEqual(await t.call("PUT", `/api/transactions/${id}`, body(over)), refused);
+  }
+  assert.deepEqual([t.writes("accounts"), t.writes("transactions")], before);
+  assert.equal((await tx().findById(recurring._id))?.toAccountId, loan._id);
+  // the owner's own accounts are still fine
+  const kept = await t.call("PUT", `/api/transactions/${recurring._id}`, body({ type: "transfer", toAccountId: card._id, isRecurring: true, recurrenceRule: rule }));
+  assert.equal(kept.status, 200);
+});
+
 test("golden T37, T38, T39, T41: PUT keeps omitted fields, toggles the applied state by date, and stores the rule with its defaults", async () => {
   const groc = await post({ amount: 120.55, notes: "  weekly shop " });
   const t37 = await t.call("PUT", `/api/transactions/${groc._id}`, body({ amount: 130.25, description: "edited" }));

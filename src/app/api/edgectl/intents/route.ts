@@ -1,5 +1,5 @@
 import { MirageError, mirageRequest } from "@/lib/edgectl/server/client";
-import { forward, invalid, readJson, refuseCrossSite } from "@/lib/edgectl/server/respond";
+import { adminOnly, forward, invalid, readJson, refuseCrossSite } from "@/lib/edgectl/server/respond";
 import { intentIdsSchema, intentRefSchema, intentSnapshotSchema, issueSchema } from "@/lib/edgectl/validators";
 import type { IntentSummary } from "@/types/edgectl/api";
 
@@ -25,7 +25,9 @@ async function summarize(intentId: string): Promise<IntentSummary | null> {
 }
 
 // api/v1 lists only ids, so each intent's snapshot is read here (in memory in Mirage; no Ghost is probed).
-export function GET() {
+export async function GET(request: Request) {
+  const denied = await adminOnly(request);
+  if (denied) return denied;
   return forward(async () => {
     const { intent_ids } = await mirageRequest("GET", ["intents"], { schema: intentIdsSchema });
     const intents: IntentSummary[] = [];
@@ -40,6 +42,8 @@ export function GET() {
 
 // Submits an `issue`. Idempotent by intent_id in Mirage; not retried here.
 export async function POST(request: Request) {
+  const denied = await adminOnly(request);
+  if (denied) return denied;
   const refused = refuseCrossSite(request, { body: true });
   if (refused) return refused;
   const issue = issueSchema.safeParse(await readJson(request));

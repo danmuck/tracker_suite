@@ -22,7 +22,7 @@ const IngredientSchema = new Schema(
 
 const RecipeSchema = new Schema<IRecipe>(
   {
-    ownerId: { type: String },
+    ownerId: { type: String, required: true },
     name: { type: String, required: true, trim: true },
     servings: { type: Number, min: 1 },
     ingredients: { type: [IngredientSchema], default: [] },

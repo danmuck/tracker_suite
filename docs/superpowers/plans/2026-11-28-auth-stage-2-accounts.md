@@ -193,3 +193,15 @@
 ## Not in this stage
 
 Security headers and CSP for the server build, env validation at startup, `autoIndex: false`, the script URI from the environment, hosting and the hosted MongoDB, trusted-host checks for production (stage 3). Sign in with Apple (stage 4). Email, authenticator codes, passkeys.
+
+## Changes made during execution
+
+- The client address is taken from the right of the trusted proxy header (`AUTH_TRUSTED_PROXY_HEADER`, `AUTH_TRUSTED_PROXY_HOPS`).
+- The throttle counts an attempt before the password check and never counts a refused attempt.
+- The cookie lifetime is the 60-day hard limit; the server enforces 14 idle days.
+- Unknown invite and reset tokens are refused without hashing.
+- Ids are lowercase only.
+- Invites create members only; `AuthToken` has no role.
+- Task 10 fixed two defects it found: throttle contention under parallel attempts (64 rounds with a short pause), and a finance debit or credit naming another owner's account (now 400).
+- The Finance parity check ran against a same-day capture, because the committed golden only runs on its capture day.
+- Not done in this stage: browser checks of signed-in screens, and the terminal prompts of `create-admin` and `reset-password`. See the spec's "Stage 2 outcome" section.

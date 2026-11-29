@@ -225,6 +225,32 @@ Stage 3 must carry: `autoIndex: false` in production with indexes built delibera
 
 Before `claim-data --apply` on real data: take a `mongodump`, stop every server, rehearse `create-admin` and the claim on a restored copy of the dump (the populated path and the terminal prompt have only been exercised on a near-empty scratch database), and read the dry run's index diff. Do not delete and re-create the admin after a claim: ownership is by that user's id.
 
+## Stage 2 outcome and what stage 3 must carry
+
+**Built** (branch `auth-stage-2`): the `AuthSession`, `AuthToken`, `AuthThrottle` and `AuthEvent` models; `src/lib/auth/server/` (sessions, sign-in, throttle, invites, recovery, reset links, admin actions, client address); the `/api/auth` routes; `serve()` switched to the scoped store with `ownerId` required; an admin check on the edgectl routes; the scripts `create-admin`, `claim-data` and `reset-password`; the sign-in, invite, recover, reset and account pages, the user menu and the People tools; 401 handling in the request layer. Checked over HTTP by `scripts/auth-flows/` and `scripts/auth-isolation/`, and by the three module parity runners signed in as a parity admin.
+
+**Rulings that changed the design:**
+
+- The client address is the entry counted from the right of the trusted proxy header (`AUTH_TRUSTED_PROXY_HOPS`, default 1), not the left. With no header configured, none is read.
+- The throttle counts an attempt before the password is checked and never counts a refused attempt; a block is set when an allowed failure reaches the limit (60 s doubling, cap 3600 s).
+- The cookie lifetime is the 60-day hard limit; the server enforces the 14 idle days.
+- Unknown invite and reset tokens are refused without hashing (256-bit tokens make timing irrelevant, and anonymous Argon2 is a denial-of-service lever).
+- Ids are lowercase only.
+- Invites create members only; `AuthToken` has no role.
+
+**Unverified:** the terminal prompts of `create-admin` and `reset-password` (never driven by a person in this stage); any signed-in screen in a browser: the account cards, the password-confirm dialog, the one-time link dialogs, a successful sign-in and the `?next=` redirect. Over HTTP all of these routes are covered; the page code is not.
+
+**Known gaps to carry:**
+
+- Ids taken from a request body are not checked against the owner: the finance recurring-transfer `PUT` (`accountId`, `toAccountId`), an account's `linkedAccountId`, a Figure `workoutId`. They can leave a dangling reference inside the caller's own records; no other owner's data is reachable.
+- The address throttle has no IPv6 /64 bucketing and no IPv4-mapped normalisation.
+- `createReset` deletes then creates (not atomic), and a password change or recovery does not cancel a pending reset link.
+- An expired session on `/account` answers 401 on card actions with no redirect to sign-in.
+- The committed Finance golden transcript only runs on its capture day (2026-11-17); stage 2 checked Finance against a same-day capture instead.
+- Smaller deferred items are in the stage ledger (`.superpowers/sdd/2026-11-28-auth-stage-2-accounts/progress.md`).
+
+**Stage 3 must carry:** security headers and a CSP for the server build; env validation at startup; `autoIndex: false` in production with indexes built deliberately; trusted host and proxy settings for production; the `Secure` session cookie (`__Host-ts_session`) works only over HTTPS, so production must serve HTTPS; the database URI for scripts from the environment rather than `--uri`; a larger common-password list.
+
 ## Left to the builder
 
 - Exact Argon2id parameters and which implementation, within the rule above.
@@ -239,3 +265,23 @@ Before `claim-data --apply` on real data: take a `mongodump`, stop every server,
 - Scratch server: `MONGODB_URI=mongodb://localhost:27017/tracker_scratch NEXT_DIST_DIR=.next-scratch npx next dev -p 3031`. Run `claim-data` and `create-admin` there, then in a browser: sign in, invite a second person, accept in a separate browser profile, confirm each sees only their own data in every module, recover with a code, use an admin reset link, end a session from the account page.
 - With `curl`: a write with no cookie gets 401; a write with another site's `Origin` gets 403; repeated wrong passwords get 429; a known and an unknown email get the same answer.
 - `npm run build:static` passes its checks (no `out/api`, no secrets in `out/`).
+
+### Added after the final review of stage 2
+
+The final whole-branch review changed these points; they stand as part of the design.
+
+- A password change replaces the recovery codes (the new set is shown once) and cancels unused reset links. Recovery by code and use of a reset link cancel unused reset links too.
+- A session created before the account's last password change is refused. Regenerating recovery codes is refused the same way.
+- Confirming the password inside a session (and the current-password check of a password change) is throttled on its own key, `reauth:<user id>`, not on the sign-in key for the email.
+- The Argon2 queue holds at most 32 waiting jobs. Past that, the route answers 503 with `Retry-After: 2`, and the throttle attempt is given back.
+- Sign-in and recovery accept any stored address. The email format is checked where an address is created: invites and `create-admin`.
+- Every module API answer carries `Cache-Control: no-store`.
+- Finance refuses an account id in a request body that names no account of the caller (transactions, recurring transfers, linked accounts). Figure still stores an unknown `workoutId` on a workout log, because its parity transcript (step L02) fixes that behaviour.
+
+Carry to stage 3, in addition to the list above:
+
+- A stranger who knows an email can keep its sign-in throttled with about one request an hour. Recovery by code shares that key. `reset-password` clears it. A fix needs a per-browser bucket or keying on email plus address behind a trusted proxy.
+- The admin activity list shows the newest 100 events without a filter, so a burst of failed sign-ins can hide an account change.
+- The four auth models other than `AuthUser` get their indexes from `autoIndex` only. With `autoIndex: false` they must be built on purpose; the unique index on `AuthThrottle.key` is what limits parallel first attempts.
+- On `localhost` the session cookie is shared by every port.
+- `claim-data` blocks when the admin already has a Cash account (created by opening Finance before the claim); its message should name the record to remove.

@@ -66,7 +66,7 @@ const AmountStepSchema = new Schema<IAmountStep>(
 
 const TransactionSchema = new Schema<ITransaction>(
   {
-    ownerId: { type: String },
+    ownerId: { type: String, required: true },
     amount: { type: Number, required: true },
     date: { type: Date, required: true },
     description: { type: String, required: true, trim: true },

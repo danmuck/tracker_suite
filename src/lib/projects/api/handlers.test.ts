@@ -532,3 +532,27 @@ test("castDate: as Mongoose casts a date string", () => {
   assert.equal(castDate("12/01/2026"), new Date("12/01/2026").toISOString());
   for (const bad of ["not a date", "  "]) assert.throws(() => castDate(bad));
 });
+
+test("scratchpad PUT: a first save that loses the create race retries once and saves", async () => {
+  const a = await project();
+  let thrown = false;
+  const racing: Store = {
+    collection<T extends BaseDoc>(name: CollectionName): Collection<T> {
+      const c = store.collection<T>(name);
+      if (name !== "scratchpads") return c;
+      const wrapped: Collection<T> = Object.create(c);
+      wrapped.updateOne = (filter, update, options) => {
+        if (options?.upsert && !thrown) {
+          thrown = true;
+          return Promise.reject(new ConflictError("scratchpads", "projectId"));
+        }
+        return c.updateOne(filter, update, options);
+      };
+      return wrapped;
+    },
+  };
+  const res = await dispatch(projectsRoutes, racing, "PUT", `/api/projects/${a._id}/scratchpad`, { content: "notes" });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.equal((res.body as ScratchpadDoc).content, "notes");
+  assert.equal(await store.collection("scratchpads").count(), 1);
+});

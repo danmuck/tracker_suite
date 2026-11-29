@@ -14,12 +14,14 @@ import {
 } from "@/components/ui/sidebar";
 import { availableModules, globalNavItems, moduleForPath, moduleHome } from "@/lib/modules";
 import { useResolvedDataSource } from "@/lib/data/mode";
+import { useSession } from "@/hooks/auth/use-session";
 
 /** One link per module. A module's sections are tabs on its own pages (ModuleTabs) */
 export function AppSidebar() {
   const pathname = usePathname();
   const source = useResolvedDataSource();
-  const visibleModules = source === null ? [] : availableModules(source);
+  const role = useSession().user?.role;
+  const visibleModules = source === null ? [] : availableModules(source, role);
   const activeModuleId = moduleForPath(pathname)?.id;
 
   return (
