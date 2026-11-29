@@ -53,7 +53,8 @@ import { PageHeader } from "@/components/page-header";
 import { LoadingState } from "@/components/loading-state";
 import { EmptyState } from "@/components/empty-state";
 import { CurrencyDisplay } from "@/components/finance/currency-display";
-import { ProjectionAlerts } from "@/components/finance/projection-alerts";
+import { ProjectionAlerts, alertsTone } from "@/components/finance/projection-alerts";
+import { cn } from "@/lib/utils";
 import {
   CashFlowChart,
   DebtBreakdowns,
@@ -375,6 +376,8 @@ export default function ProjectionsPage() {
       (a) => `${a.sourceTransactionId ?? a.description}-${a.reason}`
     )
   ).size;
+  // The Alerts tab takes the colour of its most serious alert
+  const alertTone = alertsTone(projection?.alerts ?? []);
   const spansYears = startDate.getFullYear() !== endDate.getFullYear();
 
   return (
@@ -685,9 +688,9 @@ export default function ProjectionsPage() {
               <TabsTrigger value="debt" className="flex-none">Debt</TabsTrigger>
               <TabsTrigger value="transactions" className="flex-none">Transactions</TabsTrigger>
               <TabsTrigger value="alerts" className="flex-none">
-                Alerts
+                <span className={alertTone?.text}>Alerts</span>
                 {projection.alerts.length > 0 && (
-                  <Badge variant="secondary" className="ml-1 px-1.5 py-0 text-[10px]">
+                  <Badge variant="secondary" className={cn("ml-1 px-1.5 py-0 text-[10px]", alertTone?.badge)}>
                     {alertGroupCount}
                   </Badge>
                 )}

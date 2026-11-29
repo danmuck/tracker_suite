@@ -65,6 +65,16 @@ const TONE: Record<Tone, { border: string; bg: string; icon: string; badge: stri
   },
 };
 
+/**
+ * Colours for whatever names the alerts (the Alerts tab): those of the most serious alert present.
+ * Red outranks green; null when there are no alerts
+ */
+export function alertsTone(alerts: ProjectionAlert[]): { text: string; badge: string } | null {
+  if (alerts.length === 0) return null;
+  const red = alerts.some((a) => REASON_META[a.reason].severity === "red");
+  return TONE[red ? "red" : "green"];
+}
+
 /** Badge wording and colour for one alert: a paid-off debt is good news */
 function impactOf(alert: ProjectionAlert): { label: string; tone: Tone } {
   if (alert.reason === "debt_paid_off") return { label: "paid off", tone: "green" };
