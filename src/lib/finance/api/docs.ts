@@ -11,12 +11,14 @@ import { ConflictError, type BaseDoc, type Collection, type Store } from "@/lib/
 import { toDateStr, toIso } from "@/lib/finance/dates";
 import { DEFAULT_PROFILE } from "@/lib/finance/finance-profile";
 import type { Account } from "@/types/finance/account";
+import type { Budget } from "@/types/finance/budget";
 import type { Category } from "@/types/finance/category";
 import type { FinanceProfileData } from "@/types/finance/datasheet";
 import type { RecurrenceFrequency, TransactionType } from "@/types/finance/transaction";
 
 export type AccountDoc = Account;
 export type CategoryDoc = Category;
+export type BudgetDoc = Budget;
 
 export interface StoredRule {
   frequency: RecurrenceFrequency;
@@ -62,6 +64,7 @@ export const accounts = (store: Store): Collection<AccountDoc> => store.collecti
 export const transactions = (store: Store): Collection<TransactionDoc> =>
   store.collection<TransactionDoc>("transactions");
 export const categories = (store: Store): Collection<CategoryDoc> => store.collection<CategoryDoc>("financeCategories");
+export const budgets = (store: Store): Collection<BudgetDoc> => store.collection<BudgetDoc>("financeBudgets");
 export const profiles = (store: Store): Collection<ProfileDoc> => store.collection<ProfileDoc>("financeProfile");
 
 type Doc = Record<string, unknown>;
@@ -116,6 +119,14 @@ export function shapeTransaction(raw: TransactionDoc): TransactionDoc {
   const out = fill(raw as unknown as Doc, TRANSACTION_DEFAULTS);
   if (isPlainObject(out.recurrenceRule)) out.recurrenceRule = fill(out.recurrenceRule, SHAPE_RULE_DEFAULTS);
   return out as unknown as TransactionDoc;
+}
+
+/** Targets as plain `{ from, cents }` in month order, whatever the store returned alongside. */
+export function shapeBudget(raw: BudgetDoc): BudgetDoc {
+  const targets = (raw.targets ?? [])
+    .map((t) => ({ from: t.from, cents: t.cents ?? null }))
+    .sort((a, b) => a.from.localeCompare(b.from));
+  return { ...raw, targets };
 }
 
 export function shapeCategory(raw: CategoryDoc): CategoryDoc {

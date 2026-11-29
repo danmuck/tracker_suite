@@ -10,6 +10,7 @@ import Account from "@/models/finance/Account";
 import Transaction from "@/models/finance/Transaction";
 import Category from "@/models/finance/Category";
 import FinanceProfile from "@/models/finance/FinanceProfile";
+import Budget from "@/models/finance/Budget";
 import Project from "@/models/projects/Project";
 import Task from "@/models/projects/Task";
 import Scratchpad from "@/models/projects/Scratchpad";
@@ -27,7 +28,7 @@ type Doc = Record<string, unknown>;
 // The models are strictly typed per collection; this layer treats documents as plain objects.
 export type AnyModel = Model<Doc>;
 
-/** The one list of the 17 store models, by collection name. Scripts and schema tests use it too. */
+/** The one list of the 18 store models, by collection name. Scripts and schema tests use it too. */
 export const MODELS: Record<CollectionName, AnyModel> = {
   linkGroups: LinkGroup as unknown as AnyModel,
   links: Link as unknown as AnyModel,
@@ -38,6 +39,7 @@ export const MODELS: Record<CollectionName, AnyModel> = {
   transactions: Transaction as unknown as AnyModel,
   financeCategories: Category as unknown as AnyModel,
   financeProfile: FinanceProfile as unknown as AnyModel,
+  financeBudgets: Budget as unknown as AnyModel,
   projects: Project as unknown as AnyModel,
   tasks: Task as unknown as AnyModel,
   scratchpads: Scratchpad as unknown as AnyModel,

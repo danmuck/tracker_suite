@@ -11,6 +11,7 @@ import {
   listAccounts,
   updateAccount,
 } from "./account-handlers";
+import { listBudgets, setBudgetTarget } from "./budget-handlers";
 import { createCategory, listCategories } from "./category-handlers";
 import { ensureCashAccount } from "./docs";
 import { getPlan, setupPlan, unlinkPlan, updatePlan } from "./payment-plan-handlers";
@@ -65,6 +66,8 @@ export const financeRoutes: RouteDef[] = [
   { method: "DELETE", path: "/api/transactions/:transactionId", handler: withCash(deleteTransaction), failure: "Failed to delete transaction" },
   { method: "GET", path: "/api/categories", handler: withCash(noConflict(listCategories)), failure: "Failed to fetch categories" },
   { method: "POST", path: "/api/categories", handler: withCash(noConflict(createCategory)), failure: "Failed to create category" },
+  { method: "GET", path: "/api/budgets", handler: withCash(listBudgets), failure: "Failed to fetch budgets" },
+  { method: "PUT", path: "/api/budgets/:category", handler: withCash(setBudgetTarget), failure: "Failed to update budget" },
   { method: "GET", path: "/api/projections", handler: withCash(getProjection), failure: "Failed to generate projections" },
   { method: "POST", path: "/api/projections", handler: withCash(postProjection), failure: "Failed to generate projections" },
   { method: "GET", path: "/api/summary", handler: withCash(getSummary), failure: "Failed to generate summary" },

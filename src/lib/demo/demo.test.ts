@@ -17,6 +17,7 @@ import { dispatch } from "@/lib/data/dispatch";
 import { financeRoutes } from "@/lib/finance/api/routes";
 import type { TransactionDoc } from "@/lib/finance/api/docs";
 import type { Account } from "@/types/finance/account";
+import type { Budget } from "@/types/finance/budget";
 import type { Category } from "@/types/finance/category";
 import type { SummaryResult } from "@/types/finance/summary";
 import type { ProjectionResult } from "@/types/finance/projection";
@@ -190,6 +191,13 @@ test("loadSampleData fills Finance through the real handlers, relative to today,
   assert.deepEqual([salary.date, rent.date, rent.amount], ["2026-09-22T00:00:00.000Z", "2026-08-01T00:00:00.000Z", 145000]);
   assert.ok(salary.amountSchedule!.length >= 1 && salary.amount > 100000 && salary.amount < 300000); // net pay per paycheck
   assert.equal(await store.collection("financeProfile").count(), 1);
+  const sampleBudgets = await store.collection<Budget>("financeBudgets").find({}, { sort: { category: 1 } });
+  assert.deepEqual(sampleBudgets.map((b) => [b.category, b.targets]), [
+    ["bills", [{ from: "2026-10", cents: 190000 }]],
+    ["spending", [{ from: "2026-10", cents: 40000 }]],
+    ["subscriptions", [{ from: "2026-10", cents: 6000 }]],
+  ]);
+  assert.ok(sampleBudgets.every((b) => defaults.includes(b.category)));
 });
 
 test("the sample gives the dashboard, summary and projections something to show", async () => {

@@ -4,6 +4,7 @@ import {
   Wallet,
   ArrowRightLeft,
   CalendarDays,
+  PiggyBank,
   TrendingUp,
   Calculator,
   DollarSign,
@@ -56,6 +57,7 @@ export const modules: ModuleConfig[] = [
     navItems: [
       { href: "/finance", label: "Dashboard", icon: LayoutDashboard },
       { href: "/finance/calendar", label: "Calendar", icon: CalendarDays },
+      { href: "/finance/budget", label: "Budget", icon: PiggyBank },
       { href: "/finance/projections", label: "Projections", icon: TrendingUp },
       { href: "/finance/accounts", label: "Accounts", icon: Wallet, end: true },
       { href: "/finance/transactions", label: "Transactions", icon: ArrowRightLeft, end: true },

@@ -9,7 +9,7 @@ import type { LinkItem } from "@/types/links/link";
 import type { Listing, Tour } from "@/types/future/apartments";
 import { SETTINGS_RECORD_KEY } from "@/lib/future/validators";
 import { dispatch, unwrap } from "@/lib/data/dispatch";
-import { accounts, categories, profiles, transactions } from "@/lib/finance/api/docs";
+import { accounts, budgets, categories, profiles, transactions } from "@/lib/finance/api/docs";
 import { financeRoutes } from "@/lib/finance/api/routes";
 import { projects, scratchpads, tasks } from "@/lib/projects/api/handlers";
 import { projectsRoutes } from "@/lib/projects/api/routes";
@@ -99,6 +99,7 @@ async function loadFinance(store: Store, today: Date): Promise<void> {
   await accounts(store).deleteMany({});
   await categories(store).deleteMany({});
   await profiles(store).deleteMany({});
+  await budgets(store).deleteMany({});
 
   const request = sampleRequester("Finance", financeRoutes, store, today);
 
@@ -135,6 +136,10 @@ async function loadFinance(store: Store, today: Date): Promise<void> {
     salaryTransactionId: linked.get("salary") ?? null,
     rentTransactionId: linked.get("rent") ?? null,
   });
+
+  for (const { category, cents } of sample.budgets) {
+    await request("PUT", `/api/budgets/${encodeURIComponent(category)}`, { from: sample.budgetsFrom, cents });
+  }
 }
 
 // Projects are created through their own handlers too: complete documents, kanban order by

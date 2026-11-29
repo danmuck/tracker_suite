@@ -23,6 +23,10 @@ export interface FinanceSample {
   accounts: FinanceSampleAccount[];
   transactions: FinanceSampleTransaction[];
   profile: Omit<FinanceProfileData, "salaryTransactionId" | "rentTransactionId">;
+  /** Monthly targets, in cents, that start in `budgetsFrom` */
+  budgets: { category: string; cents: number }[];
+  /** yyyy-MM: last month, so the current and the previous month both show budgets */
+  budgetsFrom: string;
 }
 
 export function financeSample(today: Date): FinanceSample {
@@ -104,5 +108,11 @@ export function financeSample(today: Date): FinanceSample {
       rentSteps: [{ effectiveDate: rentStart, monthly: 1450 }],
       whatIfSalaries: [{ label: "Promotion", annualGross: 90000 }],
     },
+    budgets: [
+      { category: "bills", cents: 190000 },
+      { category: "spending", cents: 40000 },
+      { category: "subscriptions", cents: 6000 },
+    ],
+    budgetsFrom: format(addMonths(today, -1), "yyyy-MM"),
   };
 }

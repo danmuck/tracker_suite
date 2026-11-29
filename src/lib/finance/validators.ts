@@ -77,6 +77,13 @@ export type AccountInput = z.infer<typeof accountSchema>;
 export type TransactionInput = z.infer<typeof transactionSchema>;
 export type CategoryInput = z.infer<typeof categorySchema>;
 
+/** One dated change to a budget: from month `from` the target is `cents` (null = no target). */
+export const budgetTargetSchema = z.object({
+  from: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Month must be yyyy-MM"),
+  cents: z.number().int().min(1).max(100_000_000).nullable(),
+});
+export type BudgetTargetInput = z.infer<typeof budgetTargetSchema>;
+
 // ── Finance profile (Datasheet). Money arrives in dollars; the API converts to cents. ──
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date must be yyyy-MM-dd");
 const dollars = z.number().min(0).max(100_000_000);

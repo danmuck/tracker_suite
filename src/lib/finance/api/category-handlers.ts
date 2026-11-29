@@ -3,13 +3,13 @@
 // Pure: no framework, browser or server imports (browser-reachable).
 
 import { fail, ok, type Handler } from "@/lib/data/api";
-import { ConflictError } from "@/lib/data/store";
+import { ConflictError, type Store } from "@/lib/data/store";
 import { DEFAULT_CATEGORIES } from "@/lib/finance/constants";
 import { categorySchema, type CategoryInput } from "@/lib/finance/validators";
 import { categories, shapeCategory } from "./docs";
 
-/** GET /api/categories — seed the defaults into an empty collection, then list defaults first, by name. */
-export const listCategories: Handler = async ({ store }) => {
+/** Seeds the default categories into an empty collection. */
+export async function ensureDefaultCategories(store: Store): Promise<void> {
   const cat = categories(store);
   if ((await cat.count()) === 0) {
     try {
@@ -20,6 +20,12 @@ export const listCategories: Handler = async ({ store }) => {
       if (!(error instanceof ConflictError)) throw error;
     }
   }
+}
+
+/** GET /api/categories — seed the defaults into an empty collection, then list defaults first, by name. */
+export const listCategories: Handler = async ({ store }) => {
+  await ensureDefaultCategories(store);
+  const cat = categories(store);
   const list = await cat.find({}, { sort: { isDefault: -1, name: 1 } }); // C3
   return ok({ data: list.map(shapeCategory) });
 };
