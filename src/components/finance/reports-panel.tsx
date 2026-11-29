@@ -95,7 +95,8 @@ export function ReportsPanel({ accountId }: { accountId?: string }) {
   const pieData = (summary?.categoryBreakdown ?? []).map((cb) => ({
     name: cb.category,
     value: centsToDollars(cb.amount),
-    percentage: cb.percentage,
+    // The summary gives a share of 0..1
+    percentage: cb.percentage * 100,
     color: categoryColorMap[cb.category.toLowerCase()] ?? "#94a3b8",
   }));
 

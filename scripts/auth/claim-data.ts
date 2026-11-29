@@ -44,6 +44,7 @@ const EXTRAS: Partial<Record<CollectionName, Extra>> = {
   futureSettings: { unique: { label: "key", key: (d) => String(d.key) }, oldIndexes: ["key_1"] },
   accounts: { unique: { label: "isCash", filter: { isCash: true }, key: () => "cash" } },
   financeCategories: { unique: { label: "name", key: (d) => String(d.name) }, oldIndexes: ["name_1"] },
+  financeSnapshots: { unique: { label: "date", key: (d) => String(d.date) } },
   financeGoals: { unique: { label: "accountId", key: (d) => String(d.accountId) } },
   financeBudgets: { unique: { label: "category", key: (d) => String(d.category) } },
   financeProfile: { unique: { label: "profile", key: () => "profile" } },

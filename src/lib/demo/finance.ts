@@ -29,6 +29,8 @@ export interface FinanceSample {
   budgetsFrom: string;
   /** One goal per sample account `key`; `targetDollars` only for a savings goal */
   goals: { name: string; account: string; targetDollars?: number; targetDate?: string }[];
+  /** Recorded balances exist for today and for this many weeks ago */
+  snapshotWeeksAgo: number[];
 }
 
 export function financeSample(today: Date): FinanceSample {
@@ -121,5 +123,6 @@ export function financeSample(today: Date): FinanceSample {
       { name: "Emergency fund", account: "checking", targetDollars: 10000, targetDate: format(addMonths(today, 12), "yyyy-MM-dd") },
       { name: "Pay off the car", account: "loan" },
     ],
+    snapshotWeeksAgo: [3, 2, 1],
   };
 }

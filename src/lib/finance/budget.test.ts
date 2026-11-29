@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Budget, BudgetTarget } from "@/types/finance/budget";
 import type { ProjectedTransaction } from "@/types/finance/projection";
-import { budgetMonth, hasAnyTarget, targetFor, withTarget } from "./budget";
+import { budgetMonth, hasAnyTarget, spendingByMonth, targetFor, withTarget } from "./budget";
 
 const TARGETS: BudgetTarget[] = [
   { from: "2026-03", cents: 5000 },
@@ -82,6 +82,29 @@ test("budgetMonth: rows, totals, unbudgeted spending and what is left out", () =
   ]);
   assert.deepEqual(month.unbudgetedTotal, { spent: 2400, expected: 0 });
   assert.equal(month.overlaps, true);
+});
+
+test("spendingByMonth: totals count each purchase once, tags may overlap, and it agrees with budgetMonth", () => {
+  const list = days([
+    tx("2026-11-03", 4000, ["Food"]),
+    tx("2026-11-10", 2000, ["food", "fun"]),
+    tx("2026-11-20", 0, ["fun"], { originalAmount: 5000, isProjected: true }),
+    tx("2026-11-05", 1500, []),
+    tx("2026-11-06", 900, ["pets"]),
+    tx("2026-11-30", 700, ["interest"], { sourceTransactionId: undefined, isProjected: true }),
+    tx("2026-11-07", 8000, ["food"], { type: "transfer" }),
+    tx("2026-12-02", 300, ["food"]),
+    tx("2026-10-31", 250, ["fun"]),
+  ]);
+  const months = spendingByMonth(list, "2026-11-15");
+  assert.deepEqual(months, [
+    { month: "2026-10", spent: 250, expected: 0, spentByTag: { fun: 250 }, expectedByTag: {} },
+    { month: "2026-11", spent: 8400, expected: 5000, spentByTag: { food: 6000, fun: 2000, other: 1500, pets: 900 }, expectedByTag: { fun: 5000 } },
+    { month: "2026-12", spent: 0, expected: 300, spentByTag: {}, expectedByTag: { food: 300 } },
+  ]);
+  const b = budgetMonth([budget("food", [{ from: "2026-11", cents: 30000 }])], list, "2026-11", "2026-11-15");
+  assert.equal(b.rows[0].spent, months[1].spentByTag.food);
+  assert.deepEqual(spendingByMonth([], "2026-11-15"), []);
 });
 
 test("budgetMonth: a month before the target began is not budgeted; a budgeted category with no spending still has a row", () => {

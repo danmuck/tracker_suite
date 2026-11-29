@@ -10,6 +10,18 @@ export interface DaySummary {
   totalDebits: number;
 }
 
+/** One calendar month of purchases the user entered (cents). Totals count each purchase once; by-tag maps may overlap */
+export interface MonthSpending {
+  /** yyyy-MM */
+  month: string;
+  /** Dated today or earlier */
+  spent: number;
+  /** Dated after today, at the planned amount */
+  expected: number;
+  spentByTag: Record<string, number>;
+  expectedByTag: Record<string, number>;
+}
+
 export interface MonthSummary {
   month: number; // 0-11
   year: number;

@@ -18,10 +18,11 @@ import {
   type DateRangeStr,
 } from "@/lib/finance/dates";
 import { profileFromDollars } from "@/lib/finance/finance-profile";
+import { spendingByMonth } from "@/lib/finance/budget";
 import { buildProjection, type EngineTransaction } from "@/lib/finance/projection-engine";
 import { applySandbox, applySandboxProfile, sandboxSchema, type SandboxInput } from "@/lib/finance/projection-sandbox";
 import type { Granularity } from "@/types/finance/projection";
-import type { DaySummary, MonthSummary, SummaryResult, SummaryView } from "@/types/finance/summary";
+import type { DaySummary, MonthSpending, MonthSummary, SummaryResult, SummaryView } from "@/types/finance/summary";
 import {
   accounts,
   assertId,
@@ -176,6 +177,26 @@ export const postProjection: Handler = ({ store, body, now }) =>
     const { sandbox, ...params } = sandboxRequestSchema.parse(body);
     return ok(await project(store, now, params, sandbox));
   }, true);
+
+/**
+ * GET /api/summary/spending?year= — the user's purchases for each month of a calendar year, by
+ * category: spent (dated today or earlier) and expected (still to come). Never reads the sandbox.
+ */
+export const getYearSpending: Handler = ({ store, query, now }) =>
+  guarded(async () => {
+    const year = Number(query.get("year") ?? localDateStr(now).slice(0, 4));
+    // Checked before the catch-up: a 400 writes nothing
+    if (!Number.isInteger(year) || year < 1970 || year > 2200) return fail(400, "Invalid year");
+    await catchUp(store, now);
+
+    const { data } = await project(store, now, { startDate: `${year}-01-01`, endDate: `${year}-12-31`, granularity: "daily" });
+    const found = new Map(spendingByMonth(data.timeline, localDateStr(now)).map((m) => [m.month, m]));
+    const months: MonthSpending[] = Array.from({ length: 12 }, (_, i) => {
+      const month = `${year}-${String(i + 1).padStart(2, "0")}`;
+      return found.get(month) ?? { month, spent: 0, expected: 0, spentByTag: {}, expectedByTag: {} };
+    });
+    return ok({ data: { year, months } });
+  }, false);
 
 const SUMMARY_VIEWS: readonly string[] = ["weekly", "monthly", "annual"] satisfies SummaryView[];
 

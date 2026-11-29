@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { addDays, addMonths, differenceInCalendarDays, isSameDay } from "date-fns";
 import {
-  BarChart3,
   CalendarIcon,
   ChevronLeft,
   ChevronRight,
@@ -17,7 +16,6 @@ import {
   sandboxChangeCount,
   useProjectionSandbox,
 } from "@/hooks/finance/use-projection-sandbox";
-import { ReportsPanel } from "@/components/finance/reports-panel";
 import { InfoTip } from "@/components/finance/info-tip";
 import { ProjectionTransactions } from "@/components/finance/projection-transactions";
 import { ProjectionSandboxPanel } from "@/components/finance/projection-sandbox-panel";
@@ -92,7 +90,7 @@ interface ProjectionSettings {
   view: ProjectionView;
 }
 
-const VIEWS = ["overview", "cashflow", "debt", "transactions", "alerts", "sandbox", "reports"] as const;
+const VIEWS = ["overview", "cashflow", "debt", "transactions", "alerts", "sandbox"] as const;
 type ProjectionView = (typeof VIEWS)[number];
 
 const STORAGE_KEY = "finance.projections.settings";
@@ -219,8 +217,13 @@ export default function ProjectionsPage() {
   // Restore after a full reload (done post-mount to keep hydration consistent)
   useEffect(() => {
     const stored = savedSettings ? null : readStoredSettings();
-    // ?view=reports (etc.) opens a specific tab, then is dropped from the URL
+    // ?view=alerts (etc.) opens a specific tab, then is dropped from the URL
     const linked = new URLSearchParams(window.location.search).get("view");
+    // Reports moved to their own tab; old links still arrive here
+    if (linked === "reports") {
+      window.location.replace("/finance/reports?tab=spending");
+      return;
+    }
     const view = VIEWS.find((v) => v === linked);
     if (view) window.history.replaceState(null, "", window.location.pathname);
     if (stored || view) {
@@ -704,11 +707,6 @@ export default function ProjectionsPage() {
                   </Badge>
                 )}
               </TabsTrigger>
-              {/* Reports look back at recorded activity, so they sit apart from the forecast tabs */}
-              <TabsTrigger value="reports" className="ml-auto flex-none">
-                <BarChart3 className="h-4 w-4" />
-                Reports
-              </TabsTrigger>
             </TabsList>
 
             <TabsContent value="overview" className="space-y-6">
@@ -781,9 +779,6 @@ export default function ProjectionsPage() {
               <ProjectionSandboxPanel sandbox={sandbox} />
             </TabsContent>
 
-            <TabsContent value="reports">
-              <ReportsPanel accountId={accountId || undefined} />
-            </TabsContent>
           </Tabs>
         </>
       )}

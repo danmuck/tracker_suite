@@ -212,3 +212,22 @@ test("a future month's summary starts from balances that include what is due bet
   const nov = (await summary("?view=monthly&date=2026-11-17")).data;
   assert.equal(nov.days!.at(-1)!.balances[bank._id], 80000);
 });
+
+test("year spending: twelve months, spent and expected by category, agreeing with the monthly summary", async () => {
+  await post({ amount: 40, date: "2026-11-03", description: "shoes", categoryTags: ["Spending"] });
+  await post({ amount: 25, date: "2026-11-25", description: "later", categoryTags: ["spending", "other"] }); // after today (17 Nov)
+  await post({ amount: 100, description: "rent", categoryTags: ["bills"], isRecurring: true, recurrenceRule: { frequency: "monthly", startDate: "2026-12-01", dayOfMonth: 1 } });
+  await post({ amount: 300, type: "transfer", toAccountId: savings._id, description: "move", categoryTags: ["transfer"] });
+  const res = await t.call("GET", "/api/summary/spending?year=2026");
+  const { year, months } = (res.body as { data: { year: number; months: import("@/types/finance/summary").MonthSpending[] } }).data;
+  assert.deepEqual([res.status, year, months.length, months[0].month, months[11].month], [200, 2026, 12, "2026-01", "2026-12"]);
+  assert.deepEqual(months[10], { month: "2026-11", spent: 4000, expected: 2500, spentByTag: { spending: 4000 }, expectedByTag: { spending: 2500, other: 2500 } });
+  assert.deepEqual(months[11], { month: "2026-12", spent: 0, expected: 10000, spentByTag: {}, expectedByTag: { bills: 10000 } });
+  assert.deepEqual(months[0], { month: "2026-01", spent: 0, expected: 0, spentByTag: {}, expectedByTag: {} });
+
+  const next = ((await t.call("GET", "/api/summary/spending?year=2027")).body as { data: { months: { expected: number }[] } }).data.months;
+  assert.deepEqual(next.map((m) => m.expected), Array(12).fill(10000));
+  for (const bad of ["abc", "1500", "2026.5"]) {
+    assert.deepEqual(await t.call("GET", `/api/summary/spending?year=${bad}`), { status: 400, body: { error: "Invalid year" } }, bad);
+  }
+});

@@ -14,7 +14,7 @@ const { linkGroups: LinkGroup, financeCategories: Category, futureSettings: Futu
 
 test("every store collection is covered", () => {
   assert.deepEqual(Object.keys(MODELS).sort(), Object.keys(COLLECTIONS).sort());
-  assert.equal(Object.keys(MODELS).length, 19);
+  assert.equal(Object.keys(MODELS).length, 20);
 });
 
 for (const [name, model] of Object.entries(MODELS)) {
@@ -44,6 +44,7 @@ test("unique indexes are exactly the per-owner ones", () => {
       .map(([keys, opts]) => ({ keys, partial: opts?.partialFilterExpression }));
   assert.deepEqual(uniques(LinkGroup as never), [{ keys: { ownerId: 1, slug: 1 }, partial: undefined }]);
   assert.deepEqual(uniques(Category as never), [{ keys: { ownerId: 1, name: 1 }, partial: undefined }]);
+  assert.deepEqual(uniques(MODELS.financeSnapshots as never), [{ keys: { ownerId: 1, date: 1 }, partial: undefined }]);
   assert.deepEqual(uniques(MODELS.financeGoals as never), [{ keys: { ownerId: 1, accountId: 1 }, partial: undefined }]);
   assert.deepEqual(uniques(MODELS.financeBudgets as never), [{ keys: { ownerId: 1, category: 1 }, partial: undefined }]);
   assert.deepEqual(uniques(FutureSettings as never), [{ keys: { ownerId: 1, key: 1 }, partial: undefined }]);
@@ -51,7 +52,7 @@ test("unique indexes are exactly the per-owner ones", () => {
   assert.deepEqual(uniques(FinanceProfile as never), [{ keys: { ownerId: 1 }, partial: undefined }]);
   assert.deepEqual(uniques(Account as never), [{ keys: { ownerId: 1 }, partial: { isCash: true } }]);
   for (const [name, m] of Object.entries(MODELS)) {
-    if (["linkGroups", "financeCategories", "financeBudgets", "financeGoals", "futureSettings", "scratchpads", "financeProfile", "accounts"].includes(name)) continue;
+    if (["linkGroups", "financeCategories", "financeBudgets", "financeGoals", "financeSnapshots", "futureSettings", "scratchpads", "financeProfile", "accounts"].includes(name)) continue;
     assert.deepEqual(uniques(m), [], `${name} has no unique index`);
   }
 });

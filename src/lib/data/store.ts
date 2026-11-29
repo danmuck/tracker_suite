@@ -29,6 +29,7 @@ export const COLLECTIONS = {
   financeProfile: { unique: [] },
   financeBudgets: { unique: ["category"] },
   financeGoals: { unique: ["accountId"] },
+  financeSnapshots: { unique: ["date"] },
   projects: { unique: [] },
   tasks: { unique: [] },
   scratchpads: { unique: ["projectId"] },

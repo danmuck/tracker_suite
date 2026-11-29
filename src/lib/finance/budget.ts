@@ -2,7 +2,8 @@
 // Pure: no framework, browser or server imports.
 
 import type { Budget, BudgetTarget } from "@/types/finance/budget";
-import type { DaySummary } from "@/types/finance/summary";
+import type { ProjectedTransaction } from "@/types/finance/projection";
+import type { DaySummary, MonthSpending } from "@/types/finance/summary";
 
 /** The target for a month (yyyy-MM): the latest change not after it. Null = not budgeted that month */
 export function targetFor(budget: Pick<Budget, "targets">, month: string): number | null {
@@ -58,6 +59,45 @@ export interface BudgetMonth {
 }
 
 /**
+ * What one transaction counts as spending, or null when it is not a purchase the user entered
+ * (a transfer, a credit, or one of the engine's own interest lines). The one rule Budget and
+ * Reports share. `upcoming` = dated after today: counted at its planned amount, as expected.
+ */
+function countedDebit(t: ProjectedTransaction, upcoming: boolean): { cents: number; tags: string[] } | null {
+  if (t.type !== "debit" || !t.sourceTransactionId) return null;
+  const tags = [...new Set(t.categoryTags.map((tag) => tag.trim().toLowerCase()).filter(Boolean))];
+  if (tags.length === 0) tags.push("other");
+  return { cents: upcoming ? (t.originalAmount ?? t.amount) : t.amount, tags };
+}
+
+/**
+ * Spending per calendar month for the days given, in date order. Totals count each purchase
+ * once; the by-tag maps put its full amount under each of its tags.
+ */
+export function spendingByMonth(days: Pick<DaySummary, "date" | "transactions">[], today: string): MonthSpending[] {
+  const months = new Map<string, MonthSpending>();
+  for (const day of days) {
+    const date = day.date.slice(0, 10);
+    const key = date.slice(0, 7);
+    let month = months.get(key);
+    if (!month) {
+      month = { month: key, spent: 0, expected: 0, spentByTag: {}, expectedByTag: {} };
+      months.set(key, month);
+    }
+    const upcoming = date > today;
+    for (const t of day.transactions) {
+      const counted = countedDebit(t, upcoming);
+      if (!counted) continue;
+      const byTag = upcoming ? month.expectedByTag : month.spentByTag;
+      if (upcoming) month.expected += counted.cents;
+      else month.spent += counted.cents;
+      for (const tag of counted.tags) byTag[tag] = (byTag[tag] ?? 0) + counted.cents;
+    }
+  }
+  return [...months.values()].sort((a, b) => a.month.localeCompare(b.month));
+}
+
+/**
  * One month of budgets against that month's purchases.
  * Counts only debits the user entered: transfers, credits and the engine's own interest lines are left out.
  * A purchase adds its full amount to each of its tags (lowercased); one with no tags goes under "other".
@@ -83,11 +123,10 @@ export function budgetMonth(
     if (!day.date.startsWith(month)) continue;
     const upcoming = day.date > today;
     for (const t of day.transactions) {
-      if (t.type !== "debit" || !t.sourceTransactionId) continue;
-      const cents = upcoming ? (t.originalAmount ?? t.amount) : t.amount;
+      const counted = countedDebit(t, upcoming);
+      if (!counted) continue;
+      const { cents, tags } = counted;
       const key = upcoming ? "expected" : "spent";
-      const tags = [...new Set(t.categoryTags.map((tag) => tag.trim().toLowerCase()).filter(Boolean))];
-      if (tags.length === 0) tags.push("other");
       if (tags.length > 1) overlaps = true;
 
       for (const tag of tags) {

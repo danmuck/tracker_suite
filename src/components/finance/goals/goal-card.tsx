@@ -19,11 +19,10 @@ export function lateness(days: number): string {
   return `about ${Math.round(days / 365)} years`;
 }
 
-/** One goal: where it stands, and when it is reached */
-export function GoalCard({ goal, onEdit }: { goal: GoalWithStatus; onEdit: () => void }) {
+/** The lines that say where a goal stands: the figures, when it is reached, and how it sits against its date */
+export function goalWording(goal: GoalWithStatus): { figures: string; when: string; deadline: string | null; late: boolean } {
   const { status } = goal;
   const save = goal.kind === "save";
-  const Icon = status.reached ? CheckCircle2 : save ? PiggyBank : TrendingDown;
   const late = status.onTrack === false;
 
   const figures = save
@@ -44,6 +43,15 @@ export function GoalCard({ goal, onEdit }: { goal: GoalWithStatus; onEdit: () =>
     else if (status.lateDays != null) deadline = `${lateness(status.lateDays)} after your ${day(goal.targetDate)} target`;
     else deadline = `Will miss your ${day(goal.targetDate)} target`;
   }
+  return { figures, when, deadline, late };
+}
+
+/** One goal: where it stands, and when it is reached */
+export function GoalCard({ goal, onEdit }: { goal: GoalWithStatus; onEdit: () => void }) {
+  const { status } = goal;
+  const save = goal.kind === "save";
+  const Icon = status.reached ? CheckCircle2 : save ? PiggyBank : TrendingDown;
+  const { figures, when, deadline, late } = goalWording(goal);
 
   return (
     <Card className="gap-0 py-4">

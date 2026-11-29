@@ -10,6 +10,7 @@ import { goalKind } from "@/lib/finance/goals";
 import { accounts, assertId, goals, requiredText, shapeAccount, transactions, type AccountDoc } from "./docs";
 import { catchUp } from "./catch-up";
 import { clearAccountLinks, clearTransactionLinks } from "./links";
+import { recordSnapshot } from "./snapshots";
 
 const ACCOUNT = "Account";
 
@@ -24,6 +25,8 @@ export const listAccounts: Handler = async ({ store, query, now }) => {
   const acc = accounts(store);
   // Apply pending transactions whose day has arrived, then post due plan payments (A1–A7)
   await catchUp(store, now);
+  // Today's balances, for net worth history. Here only: nearly every Finance page lists accounts
+  await recordSnapshot(store, now);
 
   const list = await acc.find(filter, { sort: { createdAt: -1 } }); // A8
   return ok(list.map(shapeAccount));

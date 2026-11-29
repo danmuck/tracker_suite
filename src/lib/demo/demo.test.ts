@@ -19,6 +19,7 @@ import type { TransactionDoc } from "@/lib/finance/api/docs";
 import type { Account } from "@/types/finance/account";
 import type { Budget } from "@/types/finance/budget";
 import type { Goal, GoalWithStatus } from "@/types/finance/goal";
+import type { BalanceSnapshot, NetWorthData } from "@/types/finance/net-worth";
 import type { Category } from "@/types/finance/category";
 import type { SummaryResult } from "@/types/finance/summary";
 import type { ProjectionResult } from "@/types/finance/projection";
@@ -210,6 +211,17 @@ test("loadSampleData fills Finance through the real handlers, relative to today,
     ["Emergency fund", false, true, true],
     ["Pay off the car", false, false, null], // the sample schedules no further loan payments
   ]);
+
+  // Recorded balances: today's from the handlers, three earlier weeks written by the loader
+  const recorded = await store.collection<BalanceSnapshot>("financeSnapshots").find({}, { sort: { date: 1 } });
+  assert.deepEqual(recorded.map((s) => s.date), ["2026-10-27", "2026-11-03", "2026-11-10", "2026-11-17"]);
+  assert.ok(recorded.every((s) => Object.keys(s.balances).length === accts.length && Object.values(s.balances).every(Number.isInteger)));
+  const worth = ((await dispatch(financeRoutes, store, "GET", "/api/net-worth?range=30d", undefined, today)).body as { data: NetWorthData }).data;
+  assert.equal(worth.firstRecorded, "2026-10-27");
+  assert.ok(worth.points.some((p) => p.estimated) && worth.points.some((p) => !p.estimated));
+  assert.equal(worth.points.at(-1)!.date, "2026-11-17");
+  const nets = worth.points.filter((p) => !p.estimated).map((p) => p.netWorth);
+  assert.ok(nets[0] < nets.at(-1)!, "the sample net worth rises");
 });
 
 test("the sample gives the dashboard, summary and projections something to show", async () => {

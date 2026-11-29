@@ -9,7 +9,7 @@ import type { LinkItem } from "@/types/links/link";
 import type { Listing, Tour } from "@/types/future/apartments";
 import { SETTINGS_RECORD_KEY } from "@/lib/future/validators";
 import { dispatch, unwrap } from "@/lib/data/dispatch";
-import { accounts, budgets, categories, goals, profiles, transactions } from "@/lib/finance/api/docs";
+import { accounts, budgets, categories, goals, profiles, snapshots, transactions } from "@/lib/finance/api/docs";
 import { financeRoutes } from "@/lib/finance/api/routes";
 import { projects, scratchpads, tasks } from "@/lib/projects/api/handlers";
 import { projectsRoutes } from "@/lib/projects/api/routes";
@@ -101,6 +101,7 @@ async function loadFinance(store: Store, today: Date): Promise<void> {
   await profiles(store).deleteMany({});
   await budgets(store).deleteMany({});
   await goals(store).deleteMany({});
+  await snapshots(store).deleteMany({});
 
   const request = sampleRequester("Finance", financeRoutes, store, today);
 
@@ -143,6 +144,15 @@ async function loadFinance(store: Store, today: Date): Promise<void> {
   }
   for (const { account, ...goal } of sample.goals) {
     await request("POST", "/api/goals", { ...goal, accountId: idOf(account) });
+  }
+
+  // Net worth history. Listing accounts records today; earlier days are written directly (the
+  // handlers only ever record today): a little less saved and a little more owed each week back
+  const current = await request<{ _id: string; type: string; balance: number }[]>("GET", "/api/accounts");
+  for (const weeks of sample.snapshotWeeksAgo) {
+    const balances: Record<string, number> = {};
+    for (const a of current) balances[a._id] = Math.round(a.balance * (a.type === "bank" ? 1 - 0.015 * weeks : 1 + 0.01 * weeks));
+    await snapshots(store).insert({ date: format(addDays(today, -7 * weeks), "yyyy-MM-dd"), balances });
   }
 }
 

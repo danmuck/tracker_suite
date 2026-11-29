@@ -15,9 +15,10 @@ import { listBudgets, setBudgetTarget } from "./budget-handlers";
 import { createCategory, listCategories } from "./category-handlers";
 import { ensureCashAccount } from "./docs";
 import { createGoal, deleteGoal, listGoals, updateGoal } from "./goal-handlers";
+import { getNetWorth } from "./net-worth-handlers";
 import { getPlan, setupPlan, unlinkPlan, updatePlan } from "./payment-plan-handlers";
 import { getProfile, mergeRent, saveProfile } from "./profile-handlers";
-import { getProjection, getSummary, postProjection } from "./projection-handlers";
+import { getProjection, getSummary, getYearSpending, postProjection } from "./projection-handlers";
 import {
   createTransaction,
   deleteTransaction,
@@ -76,6 +77,8 @@ export const financeRoutes: RouteDef[] = [
   { method: "GET", path: "/api/projections", handler: withCash(getProjection), failure: "Failed to generate projections" },
   { method: "POST", path: "/api/projections", handler: withCash(postProjection), failure: "Failed to generate projections" },
   { method: "GET", path: "/api/summary", handler: withCash(getSummary), failure: "Failed to generate summary" },
+  { method: "GET", path: "/api/net-worth", handler: withCash(getNetWorth), failure: "Failed to build net worth history" },
+  { method: "GET", path: "/api/summary/spending", handler: withCash(getYearSpending), failure: "Failed to generate spending" },
   { method: "GET", path: "/api/finance-profile", handler: withCash(getProfile), failure: "Failed to load profile" },
   { method: "PUT", path: "/api/finance-profile", handler: withCash(saveProfile), failure: "Failed to save profile" },
   { method: "POST", path: "/api/finance-profile/merge-rent", handler: withCash(mergeRent), failure: "Failed to merge rent" },
