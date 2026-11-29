@@ -16,6 +16,9 @@ const nextConfig: NextConfig = isStatic
 		}
 	: {
 			distDir: process.env.NEXT_DIST_DIR || ".next",
+			// Lets another machine on the home network open the dev server by the laptop's name
+			// or address. Dev only: `next start` ignores it.
+			allowedDevOrigins: ["danmuck-air.local", "192.168.50.12"],
 		};
 
 export default nextConfig;
