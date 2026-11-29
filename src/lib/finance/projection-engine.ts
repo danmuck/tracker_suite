@@ -316,6 +316,15 @@ function runProjection(input: ProjectionInput, carry?: Carry): ProjectionResult 
   }
   let debtPayments = 0;
 
+  // Entries by day, in the order they were collected, so a long window does not re-scan every
+  // entry on every day
+  const byDay = new Map<string, ProjectedTransaction[]>();
+  for (const t of allProjected) {
+    const list = byDay.get(t.date);
+    if (list) list.push(t);
+    else byDay.set(t.date, [t]);
+  }
+
   for (const day of days) {
     const dateStr = toUTCDateStr(day);
     // Income first: credits on bank accounts, then transfers into bank accounts, then debits (card
@@ -323,8 +332,7 @@ function runProjection(input: ProjectionInput, carry?: Carry): ProjectionResult 
     // together), whether one-time or recurring,
     // then by the source's createdAt and _id (same-day-order.ts). This order drives caps, payoffs,
     // alerts and the ledger below, and does not depend on the order the transactions arrived in.
-    const dayAll = allProjected
-      .filter((t) => t.date === dateStr)
+    const dayAll = [...(byDay.get(dateStr) ?? [])]
       .sort((a, b) => sameDayOrder(orderKey.get(a)!, orderKey.get(b)!));
     if (dateStr.slice(0, 7) !== currentMonth) {
       currentMonth = dateStr.slice(0, 7);
