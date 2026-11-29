@@ -141,6 +141,11 @@ async function guarded(run: () => Promise<ApiResult>, zod: boolean): Promise<Api
   }
 }
 
+/** The plain projection from today to `endDate` (yyyy-MM-dd): every active account, daily, never the sandbox. */
+export async function projectAhead(store: Store, now: Date, endDate: string) {
+  return (await project(store, now, { startDate: localDateStr(now), endDate, granularity: "daily" })).data;
+}
+
 /** GET — projection over a date range; the catch-up (pending transactions, due payments) runs before the parameter check. */
 export const getProjection: Handler = ({ store, query, now }) =>
   guarded(async () => {

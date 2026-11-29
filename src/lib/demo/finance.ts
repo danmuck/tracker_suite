@@ -27,6 +27,8 @@ export interface FinanceSample {
   budgets: { category: string; cents: number }[];
   /** yyyy-MM: last month, so the current and the previous month both show budgets */
   budgetsFrom: string;
+  /** One goal per sample account `key`; `targetDollars` only for a savings goal */
+  goals: { name: string; account: string; targetDollars?: number; targetDate?: string }[];
 }
 
 export function financeSample(today: Date): FinanceSample {
@@ -114,5 +116,10 @@ export function financeSample(today: Date): FinanceSample {
       { category: "subscriptions", cents: 6000 },
     ],
     budgetsFrom: format(addMonths(today, -1), "yyyy-MM"),
+    goals: [
+      // On the account the salary lands in, so the sample goal has a date to show
+      { name: "Emergency fund", account: "checking", targetDollars: 10000, targetDate: format(addMonths(today, 12), "yyyy-MM-dd") },
+      { name: "Pay off the car", account: "loan" },
+    ],
   };
 }

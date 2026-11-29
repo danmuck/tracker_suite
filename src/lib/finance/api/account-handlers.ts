@@ -6,7 +6,8 @@ import { fail, invalid, isId, notFound, ok, type Handler } from "@/lib/data/api"
 import { planFieldsToDb } from "@/lib/finance/account-plan-fields";
 import { todayStoredDate } from "@/lib/finance/dates";
 import { accountArchiveSchema, accountSchema } from "@/lib/finance/validators";
-import { accounts, assertId, requiredText, shapeAccount, transactions, type AccountDoc } from "./docs";
+import { goalKind } from "@/lib/finance/goals";
+import { accounts, assertId, goals, requiredText, shapeAccount, transactions, type AccountDoc } from "./docs";
 import { catchUp } from "./catch-up";
 import { clearAccountLinks, clearTransactionLinks } from "./links";
 
@@ -117,6 +118,10 @@ export const updateAccount: Handler = async ({ store, params, body }) => {
   if (!parsed.success) return invalid(parsed.error);
 
   const data = parsed.data;
+  // A goal's kind follows the account type it was set on: savings on a bank, payoff on a card or loan
+  if (goalKind(data.type) !== goalKind(existing.type) && (await goals(store).exists({ accountId: existing._id }))) {
+    return fail(400, "Remove this account's goal first");
+  }
   const plan = planFieldsToDb(data);
   if (data.linkedAccountId !== undefined) {
     assertId(data.linkedAccountId);
@@ -180,6 +185,7 @@ export const deleteAccount: Handler = async ({ store, params }) => {
   // Exactly the ones read: each has its links cleared below
   if (deletedIds.length > 0) await txs.deleteMany({ _id: { $in: deletedIds } }); // A19
   await acc.deleteById(accountId); // A20
+  await goals(store).deleteMany({ accountId });
 
   // Links are cleared after the deletes, so the deleted account is never written
   await clearTransactionLinks(store, deletedIds);

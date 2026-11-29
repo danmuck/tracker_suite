@@ -84,6 +84,23 @@ export const budgetTargetSchema = z.object({
 });
 export type BudgetTargetInput = z.infer<typeof budgetTargetSchema>;
 
+const goalName = z.string().trim().min(1, "Name is required").max(60);
+const goalTargetDollars = z.number().min(0.01).max(100_000_000);
+const goalDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date must be yyyy-MM-dd");
+
+/** A new goal. `targetDollars` is needed for a savings goal and ignored for a payoff goal. */
+export const goalCreateSchema = z.object({
+  name: goalName,
+  accountId: z.string().min(1),
+  targetDollars: goalTargetDollars.optional(),
+  targetDate: goalDate.nullable().optional(),
+});
+export const goalUpdateSchema = z.object({
+  name: goalName.optional(),
+  targetDollars: goalTargetDollars.optional(),
+  targetDate: goalDate.nullable().optional(),
+});
+
 // ── Finance profile (Datasheet). Money arrives in dollars; the API converts to cents. ──
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date must be yyyy-MM-dd");
 const dollars = z.number().min(0).max(100_000_000);

@@ -6,7 +6,7 @@ import nextTs from "eslint-config-next/typescript";
 // Only the home dashboard (src/components/dashboard, src/lib/dashboard, src/app/(app)/dashboard/page.tsx)
 // reads across modules, and it is not listed here.
 const MODULE_API_DIRS = {
-  finance: ["accounts", "budgets", "categories", "finance-profile", "projections", "summary", "transactions"],
+  finance: ["accounts", "budgets", "categories", "finance-profile", "goals", "projections", "summary", "transactions"],
   figure: ["figure"],
   future: ["future"],
   projects: ["projects", "tasks"],

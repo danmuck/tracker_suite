@@ -13,12 +13,14 @@ import { DEFAULT_PROFILE } from "@/lib/finance/finance-profile";
 import type { Account } from "@/types/finance/account";
 import type { Budget } from "@/types/finance/budget";
 import type { Category } from "@/types/finance/category";
+import type { Goal } from "@/types/finance/goal";
 import type { FinanceProfileData } from "@/types/finance/datasheet";
 import type { RecurrenceFrequency, TransactionType } from "@/types/finance/transaction";
 
 export type AccountDoc = Account;
 export type CategoryDoc = Category;
 export type BudgetDoc = Budget;
+export type GoalDoc = Goal;
 
 export interface StoredRule {
   frequency: RecurrenceFrequency;
@@ -65,6 +67,7 @@ export const transactions = (store: Store): Collection<TransactionDoc> =>
   store.collection<TransactionDoc>("transactions");
 export const categories = (store: Store): Collection<CategoryDoc> => store.collection<CategoryDoc>("financeCategories");
 export const budgets = (store: Store): Collection<BudgetDoc> => store.collection<BudgetDoc>("financeBudgets");
+export const goals = (store: Store): Collection<GoalDoc> => store.collection<GoalDoc>("financeGoals");
 export const profiles = (store: Store): Collection<ProfileDoc> => store.collection<ProfileDoc>("financeProfile");
 
 type Doc = Record<string, unknown>;

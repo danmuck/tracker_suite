@@ -18,6 +18,7 @@ import { financeRoutes } from "@/lib/finance/api/routes";
 import type { TransactionDoc } from "@/lib/finance/api/docs";
 import type { Account } from "@/types/finance/account";
 import type { Budget } from "@/types/finance/budget";
+import type { Goal, GoalWithStatus } from "@/types/finance/goal";
 import type { Category } from "@/types/finance/category";
 import type { SummaryResult } from "@/types/finance/summary";
 import type { ProjectionResult } from "@/types/finance/projection";
@@ -198,6 +199,17 @@ test("loadSampleData fills Finance through the real handlers, relative to today,
     ["subscriptions", [{ from: "2026-10", cents: 6000 }]],
   ]);
   assert.ok(sampleBudgets.every((b) => defaults.includes(b.category)));
+  const nameOf = new Map(accts.map((a) => [a._id, a.name]));
+  const sampleGoals = await store.collection<Goal>("financeGoals").find({}, { sort: { name: 1 } });
+  assert.deepEqual(sampleGoals.map((g) => [g.name, nameOf.get(g.accountId), g.kind, g.targetCents, g.startCents, g.targetDate]), [
+    ["Emergency fund", "Everyday Checking", "save", 1000000, 263450, "2027-11-17"],
+    ["Pay off the car", "Auto Loan", "payoff", 0, 980000, null],
+  ]);
+  const listed = ((await dispatch(financeRoutes, store, "GET", "/api/goals", undefined, today)).body as { data: GoalWithStatus[] }).data;
+  assert.deepEqual(listed.map((g) => [g.name, g.status.reached, g.status.reachedOn !== null, g.status.onTrack]), [
+    ["Emergency fund", false, true, true],
+    ["Pay off the car", false, false, null], // the sample schedules no further loan payments
+  ]);
 });
 
 test("the sample gives the dashboard, summary and projections something to show", async () => {
