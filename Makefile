@@ -8,7 +8,7 @@ TS := node --experimental-strip-types --no-warnings --import ./scripts/register-
 
 .DEFAULT_GOAL := help
 .PHONY: help guard-db need-email need-admin admin reset-password claim claim-apply \
-        scratch isolation flows-reset flows-server flows-check
+        dev scratch isolation flows-reset flows-server flows-check
 
 help:
 	@echo "Accounts (DB=$(DB); add DB=<name> to change, LIVE=1 to allow the live database):"
@@ -16,6 +16,10 @@ help:
 	@echo "  make reset-password EMAIL=you@example.test           set a new password (asks for it)"
 	@echo "  make claim ADMIN=you@example.test                    show what would be given to that admin"
 	@echo "  make claim-apply ADMIN=you@example.test              give ownerless records to that admin"
+	@echo ""
+	@echo "Development (http://localhost:3030):"
+	@echo "  make dev                run the app against the database in .env.local"
+	@echo "  make dev DB=<name>      run the app against that database instead"
 	@echo ""
 	@echo "Walk-through:"
 	@echo "  make scratch            run the app on http://localhost:3031 against tracker_scratch"
@@ -48,6 +52,13 @@ claim: guard-db need-admin
 
 claim-apply: guard-db need-admin
 	$(TS) scripts/auth/claim-data.ts --db "$(DB)" --admin "$(ADMIN)" --apply
+
+# Without DB= on the command line this is plain `npm run dev`, which reads .env.local. With DB=
+# the address is set here, and a variable set on the command line wins over .env.local.
+DB_GIVEN := $(filter-out file,$(origin DB))
+
+dev: $(if $(DB_GIVEN),guard-db)
+	$(if $(DB_GIVEN),MONGODB_URI=$(MONGO)/$(DB) npm run dev,npm run dev)
 
 scratch:
 	MONGODB_URI=$(MONGO)/tracker_scratch NEXT_DIST_DIR=.next-scratch npx next dev -p 3031
