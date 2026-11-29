@@ -48,7 +48,8 @@ const compact = new Intl.NumberFormat("en-US", {
 /** Owed credit is shown in red from this share of the limit; below it, in blue */
 const HIGH_UTILIZATION = 0.25;
 
-const COLUMNS = { gridTemplateColumns: "repeat(7, minmax(0, 1fr)) minmax(0, 1.1fr)" };
+// The week-end column is only as wide as its widest figure; the days share the rest
+const COLUMNS = { gridTemplateColumns: "repeat(7, minmax(0, 1fr)) max-content" };
 
 interface MonthGridProps {
   /** yyyy-MM */
@@ -67,22 +68,24 @@ export function MonthGrid({ month, days, weekEnds, today, onSelect }: MonthGridP
   const weeks = monthWeeks(month);
 
   return (
-    <div className="overflow-hidden rounded-lg border bg-card">
-      <div
-        className="grid border-b bg-muted/40 text-center text-xs font-medium text-muted-foreground"
-        style={COLUMNS}
-      >
-        {WEEKDAYS.map((d) => (
-          <div key={d} className="py-2">
+    <div className="overflow-hidden rounded-lg border border-background bg-card">
+      {/* One grid for the heading row and the weeks, so the week-end column has one width */}
+      <div className="grid" style={COLUMNS}>
+        {WEEKDAYS.map((d, i) => (
+          <div
+            key={d}
+            className={cn(
+              "border-b bg-muted/40 py-2 text-center text-xs font-medium text-muted-foreground",
+              i === WEEKDAYS.length - 1 && "border-r"
+            )}
+          >
             {d}
           </div>
         ))}
-        <div className="border-l py-2">
+        <div className="border-b bg-background px-2 py-2 text-left text-xs font-medium text-muted-foreground sm:px-4">
           <span className="sm:hidden">End</span>
           <span className="hidden sm:inline">Week end</span>
         </div>
-      </div>
-      <div className="grid" style={COLUMNS}>
         {weeks.map((week, w) => {
           const bottom = w === weeks.length - 1 ? "border-b-0" : "border-b";
           const end = weekEndDate(week);
@@ -153,7 +156,7 @@ function highUtilization(totals: WeekEndTotals): boolean {
   return totals.credit < 0 && (totals.utilization == null || totals.utilization >= HIGH_UTILIZATION);
 }
 
-/** Closing totals for one week: bank / cash, and credit owed (negative) or available */
+/** Closing totals for one week: cash (bank and cash accounts), and credit owed (negative) or available */
 function WeekEndCell({
   totals,
   upcoming,
@@ -164,22 +167,19 @@ function WeekEndCell({
   className?: string;
 }) {
   const rows = [
-    { label: "Bank / Cash", short: "Bank", cents: totals?.bank, tone: totals && totals.bank < 0 ? TX_TEXT.debit : TX_TEXT.credit },
-    { label: "Credit", short: "Credit", cents: totals?.credit, tone: totals && highUtilization(totals) ? TX_TEXT.debit : TX_TEXT.transfer },
+    { label: "Cash", cents: totals?.bank, tone: totals && totals.bank < 0 ? TX_TEXT.debit : TX_TEXT.credit },
+    { label: "Credit", cents: totals?.credit, tone: totals && highUtilization(totals) ? TX_TEXT.debit : TX_TEXT.transfer },
   ];
   return (
     <div
-      className={cn("flex min-h-16 min-w-0 flex-col items-center justify-center bg-muted/30 p-1 text-center sm:min-h-28 sm:p-1.5", className)}
+      className={cn("flex min-h-16 flex-col justify-center bg-background px-2 py-1 text-left sm:min-h-28 sm:px-4", className)}
       title={upcoming ? "Projected totals at the end of this Saturday" : "Totals at the end of this Saturday"}
     >
-      <dl className={cn("flex w-full min-w-0 flex-col gap-1", upcoming && "opacity-70")}>
+      <dl className={cn("flex flex-col gap-1 whitespace-nowrap", upcoming && "opacity-70")}>
         {rows.map((r) => (
-          <div key={r.label} className="min-w-0 leading-tight">
-            <dt className="truncate text-[10px] text-muted-foreground">
-              <span className="sm:hidden">{r.short}</span>
-              <span className="hidden sm:inline">{r.label}</span>
-            </dt>
-            <dd className={cn("truncate font-mono text-[11px] font-medium tabular-nums sm:text-xs", r.cents != null && r.tone)}>
+          <div key={r.label} className="leading-tight">
+            <dt className="text-[10px] text-muted-foreground">{r.label}</dt>
+            <dd className={cn("font-mono text-[11px] font-medium tabular-nums sm:text-xs", r.cents != null && r.tone)}>
               {r.cents == null ? (
                 "—"
               ) : (
