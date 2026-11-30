@@ -1,64 +1,59 @@
-# Short commands for the account scripts. Run `make` to list them.
+# Short commands for accounts, backups and servers. Run `make` to list them, or `make menu` to
+# pick one from a list.
 #
-# DB defaults to the scratch database. The live database (`test`) is refused unless you add LIVE=1.
+# The commands that need answers (a database, an email, a file) ask for them: nothing has to be
+# typed on the command line. They are run by a small Go program, tools/tasks, built to .bin/tasks
+# the first time and whenever its source changes. For a script, the answers can be given as
+# variables instead and are then not asked for: DB, EMAIL, NAME, ADMIN, FILE, FROM, and YES=1 or
+# LIVE=1 for the yes/no questions.
 
-DB ?= tracker_scratch
 MONGO ?= mongodb://localhost:27017
+BACKUP_DIR ?= backups
+export MONGO BACKUP_DIR
 TS := node --experimental-strip-types --no-warnings --import ./scripts/register-ts.mjs
+TASKS := .bin/tasks
+ASKING := menu dev admin reset-password claim claim-apply backup restore
 
 .DEFAULT_GOAL := help
-.PHONY: help guard-db need-email need-admin admin reset-password claim claim-apply \
-        dev scratch isolation flows-reset flows-server flows-check
+.PHONY: help $(ASKING) tasks-build tasks-test scratch isolation flows-reset flows-server flows-check
 
 help:
-	@echo "Accounts (DB=$(DB); add DB=<name> to change, LIVE=1 to allow the live database):"
-	@echo "  make admin EMAIL=you@example.test NAME=\"Your Name\"   create an admin (asks for a password)"
-	@echo "  make reset-password EMAIL=you@example.test           set a new password (asks for it)"
-	@echo "  make claim ADMIN=you@example.test                    show what would be given to that admin"
-	@echo "  make claim-apply ADMIN=you@example.test              give ownerless records to that admin"
+	@echo "Each of these asks for what it needs (database, email, file):"
+	@echo "  make menu               pick any of them from a list"
 	@echo ""
 	@echo "Development (http://localhost:3030):"
-	@echo "  make dev                run the app against the database in .env.local"
-	@echo "  make dev DB=<name>      run the app against that database instead"
+	@echo "  make dev                run the app against the database in .env.local, or one you pick"
 	@echo ""
-	@echo "Walk-through:"
+	@echo "Accounts:"
+	@echo "  make admin              create an admin (asks for a password too)"
+	@echo "  make reset-password     set a new password for an account"
+	@echo "  make claim              show what would be given to an admin"
+	@echo "  make claim-apply        give ownerless records to an admin"
+	@echo ""
+	@echo "Backups (files go to $(BACKUP_DIR)/, which git ignores):"
+	@echo "  make backup             save a database to a dated file"
+	@echo "  make restore            replace a database's collections with a backup file's"
+	@echo "                          (saves the current ones first)"
+	@echo ""
+	@echo "These ask nothing:"
 	@echo "  make scratch            run the app on http://localhost:3031 against tracker_scratch"
-	@echo ""
-	@echo "Checks (each uses its own throwaway database):"
 	@echo "  make isolation          reset tracker_isolation and run the isolation checks"
 	@echo "  make flows-reset        empty tracker_authflows"
 	@echo "  make flows-server       run the app on http://localhost:3034 for the flow checks"
 	@echo "  make flows-check        run the sign-in and recovery checks against that server"
+	@echo "  make tasks-test         run the tests of the program behind the asking commands"
 
-guard-db:
-	@if [ "$(DB)" = "test" ] && [ "$(LIVE)" != "1" ]; then \
-	  echo "Refusing DB=test: that is the live database. Add LIVE=1 if you mean it."; exit 1; fi
+# The program that asks. Needs Go; rebuilt when its source changes.
+$(TASKS): $(wildcard tools/tasks/*.go) tools/tasks/go.mod tools/tasks/go.sum
+	@cd tools/tasks && go build -o ../../$(TASKS) .
 
-need-email:
-	@if [ -z "$(EMAIL)" ]; then echo "Add EMAIL=<address>"; exit 1; fi
+tasks-build: $(TASKS)
 
-need-admin:
-	@if [ -z "$(ADMIN)" ]; then echo "Add ADMIN=<the admin's email>"; exit 1; fi
+tasks-test:
+	cd tools/tasks && go vet ./... && go test ./...
 
-admin: guard-db need-email
-	@if [ -z "$(NAME)" ]; then echo "Add NAME=\"<name>\""; exit 1; fi
-	$(TS) scripts/auth/create-admin.ts --db "$(DB)" --email "$(EMAIL)" --name "$(NAME)"
-
-reset-password: guard-db need-email
-	$(TS) scripts/auth/reset-password.ts --db "$(DB)" --email "$(EMAIL)"
-
-claim: guard-db need-admin
-	$(TS) scripts/auth/claim-data.ts --db "$(DB)" --admin "$(ADMIN)"
-
-claim-apply: guard-db need-admin
-	$(TS) scripts/auth/claim-data.ts --db "$(DB)" --admin "$(ADMIN)" --apply
-
-# Without DB= on the command line this is plain `npm run dev`, which reads .env.local. With DB=
-# the address is set here, and a variable set on the command line wins over .env.local.
-DB_GIVEN := $(filter-out file,$(origin DB))
-
-dev: $(if $(DB_GIVEN),guard-db)
-	$(if $(DB_GIVEN),MONGODB_URI=$(MONGO)/$(DB) npm run dev,npm run dev)
+$(ASKING): $(TASKS)
+	@$(TASKS) $@
 
 scratch:
 	MONGODB_URI=$(MONGO)/tracker_scratch NEXT_DIST_DIR=.next-scratch npx next dev -p 3031

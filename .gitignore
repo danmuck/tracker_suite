@@ -76,3 +76,6 @@ AGENTS.md
 # database dumps (real data)
 *.archive
 *.archive.gz
+
+# built tools
+.bin/

@@ -46,7 +46,7 @@ The full steps, including one-time hosting setup, are in [docs/deploy-static.md]
 
 ## Accounts
 
-Short commands for everything below are in the `Makefile`: run `make` to list them. They use the scratch database unless you add `DB=<name>`, and they refuse the live database (`test`) unless you also add `LIVE=1`.
+Short commands for everything below are in the `Makefile`: run `make` to list them, or `make menu` to pick one from a list. The ones that need answers (`dev`, `admin`, `reset-password`, `claim`, `claim-apply`, `backup`, `restore`) ask for them: you choose the database from the ones on the server and type the rest, and the live database (`test`) needs a yes. They are run by a small Go program in `tools/tasks`, which `make` builds to `.bin/tasks` the first time, so Go has to be installed. For a script, the answers can be given as variables instead (`DB`, `EMAIL`, `NAME`, `ADMIN`, `FILE`, `FROM`, and `YES=1` or `LIVE=1` for the yes/no questions) and are then not asked for.
 
 The local server needs a signed-in person for every module page and API route. The public site has no accounts: its sign-in, invite, recovery, reset and account pages say so. Every record belongs to one person, and nobody can read or change another person's data.
 
@@ -91,6 +91,17 @@ AUTH_TRUSTED_PROXY_HEADER=x-test-forwarded-for MONGODB_URI=mongodb://localhost:2
   NEXT_DIST_DIR=.next-authflows npx next dev -p 3034
 $RUN scripts/auth-flows/run.ts check --base http://localhost:3034
 ```
+
+## Backups
+
+```bash
+make backup     # asks which database; writes backups/<name>-<date>-<time>.archive.gz
+make restore    # asks which database and which file, then for a yes
+```
+
+Stop the app before a restore. `restore` lists the backup files in `backups/` and in the project folder. It first saves the current database to `backups/<name>-before-restore-…`, then replaces each collection that is in the file; collections that are only in the database are left alone. The file can come from `make backup` or from `mongodump --gzip --archive` on another machine, whatever its database was called. If a file holds several databases, name the one to take when it asks; otherwise press Enter.
+
+Backups hold real data. The `backups/` folder is readable only by you, and git ignores `*.archive.gz`.
 
 ## Where things live
 
