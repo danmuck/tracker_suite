@@ -66,6 +66,7 @@ import { useProjections } from "@/hooks/finance/use-projections";
 import { useAccounts } from "@/hooks/finance/use-accounts";
 import { centsToDollars, formatCurrency } from "@/lib/finance/formatters";
 import type { Granularity } from "@/types/finance/projection";
+import { OverviewSection } from "@/components/finance/overview-section";
 
 const CHART_COLORS = [
   "var(--chart-1)",
@@ -547,137 +548,139 @@ export default function ProjectionsPage() {
             </div>
           )}
 
-          {/* Summary cards */}
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-            <Card>
-              <CardHeader className="pb-1">
-                <CardTitle className="flex items-center gap-1.5 text-xs text-muted-foreground font-normal">
-                  Start Balance
-                  <InfoTip label="Start Balance">
-                    Everything you hold minus everything you owe on the first day of the range.
-                  </InfoTip>
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <CurrencyDisplay
-                  cents={Object.entries(summary!.startBalances).reduce(
-                    (total, [id, bal]) =>
-                      total + (debtAccountIds.has(id) ? -bal : bal),
-                    0
-                  )}
-                  className="text-lg font-bold"
-                />
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader className="pb-1">
-                <CardTitle className="flex items-center gap-1.5 text-xs text-muted-foreground font-normal">
-                  End Balance
-                  <InfoTip label="End Balance">
-                    Everything you hold minus everything you owe on the last day of the range.
-                  </InfoTip>
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <CurrencyDisplay
-                  cents={Object.entries(summary!.endBalances).reduce(
-                    (total, [id, bal]) =>
-                      total + (debtAccountIds.has(id) ? -bal : bal),
-                    0
-                  )}
-                  className="text-lg font-bold"
-                />
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader className="pb-1">
-                <CardTitle className="flex items-center gap-1.5 text-xs text-muted-foreground font-normal">
-                  Total Income
-                  <InfoTip label="Total Income">
-                    Money coming in during the range. Transfers between your own accounts are not counted.
-                  </InfoTip>
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <CurrencyDisplay
-                  cents={summary!.totalIncome}
-                  colored
-                  className="text-lg font-bold"
-                />
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader className="pb-1">
-                <CardTitle className="flex items-center gap-1.5 text-xs text-muted-foreground font-normal">
-                  Total Expenses
-                  <InfoTip label="Total Expenses">
-                    Spending and projected interest during the range. Transfers and card payments are not
-                    counted. Loan payments are listed underneath: they lower what you owe, so they are kept out
-                    of Net Change, and Total out adds them with loan interest counted once.
-                  </InfoTip>
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <CurrencyDisplay
-                  cents={-summary!.totalExpenses}
-                  colored
-                  className="text-lg font-bold"
-                />
-                {summary!.loanPayments > 0 && (
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    + {formatCurrency(summary!.loanPayments)} loan payments · {formatCurrency(summary!.totalOut)}{" "}
-                    total out
-                  </p>
-                )}
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader className="pb-1">
-                <CardTitle className="flex items-center gap-1.5 text-xs text-muted-foreground font-normal">
-                  Net Change
-                  <InfoTip label="Net Change">
-                    Total income minus total expenses for the range.
-                  </InfoTip>
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <CurrencyDisplay
-                  cents={summary!.netChange}
-                  colored
-                  className="text-lg font-bold"
-                />
-              </CardContent>
-            </Card>
-          </div>
-
-          {/* Balance totals by account type, start → end of the range */}
-          <div className="grid gap-4 sm:grid-cols-3">
-            {typeTotals.map((t) => (
-              <Card key={t.type}>
+          <OverviewSection id="projections" className="space-y-6">
+            {/* Summary cards */}
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+              <Card>
                 <CardHeader className="pb-1">
                   <CardTitle className="flex items-center gap-1.5 text-xs text-muted-foreground font-normal">
-                    <span>
-                      {t.label}
-                      <span className="ml-1 opacity-70">
-                        ({t.count} {t.count === 1 ? "account" : "accounts"})
-                      </span>
-                    </span>
-                    <InfoTip label={t.label}>{t.tip}</InfoTip>
+                    Start Balance
+                    <InfoTip label="Start Balance">
+                      Everything you hold minus everything you owe on the first day of the range.
+                    </InfoTip>
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
                   <CurrencyDisplay
-                    cents={t.end}
+                    cents={Object.entries(summary!.startBalances).reduce(
+                      (total, [id, bal]) =>
+                        total + (debtAccountIds.has(id) ? -bal : bal),
+                      0
+                    )}
+                    className="text-lg font-bold"
+                  />
+                </CardContent>
+              </Card>
+              <Card>
+                <CardHeader className="pb-1">
+                  <CardTitle className="flex items-center gap-1.5 text-xs text-muted-foreground font-normal">
+                    End Balance
+                    <InfoTip label="End Balance">
+                      Everything you hold minus everything you owe on the last day of the range.
+                    </InfoTip>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <CurrencyDisplay
+                    cents={Object.entries(summary!.endBalances).reduce(
+                      (total, [id, bal]) =>
+                        total + (debtAccountIds.has(id) ? -bal : bal),
+                      0
+                    )}
+                    className="text-lg font-bold"
+                  />
+                </CardContent>
+              </Card>
+              <Card>
+                <CardHeader className="pb-1">
+                  <CardTitle className="flex items-center gap-1.5 text-xs text-muted-foreground font-normal">
+                    Total Income
+                    <InfoTip label="Total Income">
+                      Money coming in during the range. Transfers between your own accounts are not counted.
+                    </InfoTip>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <CurrencyDisplay
+                    cents={summary!.totalIncome}
                     colored
                     className="text-lg font-bold"
                   />
-                  <p className="text-xs text-muted-foreground mt-1">
-                    from <CurrencyDisplay cents={t.start} /> at start
-                  </p>
                 </CardContent>
               </Card>
-            ))}
-          </div>
+              <Card>
+                <CardHeader className="pb-1">
+                  <CardTitle className="flex items-center gap-1.5 text-xs text-muted-foreground font-normal">
+                    Total Expenses
+                    <InfoTip label="Total Expenses">
+                      Spending and projected interest during the range. Transfers and card payments are not
+                      counted. Loan payments are listed underneath: they lower what you owe, so they are kept out
+                      of Net Change, and Total out adds them with loan interest counted once.
+                    </InfoTip>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <CurrencyDisplay
+                    cents={-summary!.totalExpenses}
+                    colored
+                    className="text-lg font-bold"
+                  />
+                  {summary!.loanPayments > 0 && (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      + {formatCurrency(summary!.loanPayments)} loan payments · {formatCurrency(summary!.totalOut)}{" "}
+                      total out
+                    </p>
+                  )}
+                </CardContent>
+              </Card>
+              <Card>
+                <CardHeader className="pb-1">
+                  <CardTitle className="flex items-center gap-1.5 text-xs text-muted-foreground font-normal">
+                    Net Change
+                    <InfoTip label="Net Change">
+                      Total income minus total expenses for the range.
+                    </InfoTip>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <CurrencyDisplay
+                    cents={summary!.netChange}
+                    colored
+                    className="text-lg font-bold"
+                  />
+                </CardContent>
+              </Card>
+            </div>
+
+            {/* Balance totals by account type, start → end of the range */}
+            <div className="grid gap-4 sm:grid-cols-3">
+              {typeTotals.map((t) => (
+                <Card key={t.type}>
+                  <CardHeader className="pb-1">
+                    <CardTitle className="flex items-center gap-1.5 text-xs text-muted-foreground font-normal">
+                      <span>
+                        {t.label}
+                        <span className="ml-1 opacity-70">
+                          ({t.count} {t.count === 1 ? "account" : "accounts"})
+                        </span>
+                      </span>
+                      <InfoTip label={t.label}>{t.tip}</InfoTip>
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <CurrencyDisplay
+                      cents={t.end}
+                      colored
+                      className="text-lg font-bold"
+                    />
+                    <p className="text-xs text-muted-foreground mt-1">
+                      from <CurrencyDisplay cents={t.start} /> at start
+                    </p>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          </OverviewSection>
 
           {/* Everything below the headline totals is grouped by topic */}
           <Tabs
@@ -710,12 +713,14 @@ export default function ProjectionsPage() {
             </TabsList>
 
             <TabsContent value="overview" className="space-y-6">
-              <ProjectionInsightCards
-                summary={summary!}
-                alerts={projection.alerts}
-                accounts={filteredAccounts}
-                rangeDays={Math.max(1, differenceInCalendarDays(endDate, startDate))}
-              />
+              <OverviewSection id="projections.insights" title="Insights">
+                <ProjectionInsightCards
+                  summary={summary!}
+                  alerts={projection.alerts}
+                  accounts={filteredAccounts}
+                  rangeDays={Math.max(1, differenceInCalendarDays(endDate, startDate))}
+                />
+              </OverviewSection>
               <DebtBreakdowns timeline={projection.timeline} summary={summary!} accounts={accounts} />
               {chartData.length > 0 && chartSeries.length > 0 ? (
                 <BalanceChart

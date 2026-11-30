@@ -15,6 +15,7 @@ import { formatCurrency } from "@/lib/finance/formatters";
 import type { MonthSpending } from "@/types/finance/summary";
 import { axisDollars, monthShort } from "./format";
 import { YearNav } from "./year-nav";
+import { OverviewSection } from "@/components/finance/overview-section";
 
 const FALLBACK_COLOR = "#94a3b8";
 const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
@@ -109,15 +110,17 @@ export function SpendingSection() {
         <p className="py-8 text-center text-sm text-muted-foreground">Could not load spending. Try again.</p>
       ) : (
         <>
-          <div className="grid gap-4 sm:grid-cols-3">
-            <StatTile label="Spent" value={formatCurrency(spent)} sub={`Purchases in ${year} so far`} />
-            <StatTile label="Still expected" value={formatCurrency(expected)} sub="Scheduled for the rest of the year" />
-            <StatTile
-              label="Monthly average"
-              value={ended.length ? formatCurrency(Math.round(sum(ended.map((m) => m.spent)) / ended.length)) : "—"}
-              sub={ended.length ? `Over ${ended.length} finished ${ended.length === 1 ? "month" : "months"}` : "No finished month yet"}
-            />
-          </div>
+          <OverviewSection id="reports.spending">
+            <div className="grid gap-4 sm:grid-cols-3">
+              <StatTile label="Spent" value={formatCurrency(spent)} sub={`Purchases in ${year} so far`} />
+              <StatTile label="Still expected" value={formatCurrency(expected)} sub="Scheduled for the rest of the year" />
+              <StatTile
+                label="Monthly average"
+                value={ended.length ? formatCurrency(Math.round(sum(ended.map((m) => m.spent)) / ended.length)) : "—"}
+                sub={ended.length ? `Over ${ended.length} finished ${ended.length === 1 ? "month" : "months"}` : "No finished month yet"}
+              />
+            </div>
+          </OverviewSection>
 
           <ChartCard title="Spending by month" description="Purchases by category. Lighter bars are scheduled and still to come. A purchase with two categories counts under both.">
             {rows.length === 0 ? (

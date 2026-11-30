@@ -18,6 +18,7 @@ import { bankBalance, creditPosition, creditUtilization, monthWeeks, parseMonth,
 import { localTodayStr } from "@/lib/finance/dates";
 import { formatCurrency, parseDate } from "@/lib/finance/formatters";
 import type { DaySummary } from "@/types/finance/summary";
+import { OverviewSection } from "@/components/finance/overview-section";
 
 export default function FinanceCalendarPage() {
   return (
@@ -86,11 +87,24 @@ function CalendarContent() {
     <div className="space-y-6">
       <PageHeader title="Calendar" description="Each month's transactions, past and upcoming, day by day" />
 
+      <OverviewSection id="calendar">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <StatTile
+            label="Income"
+            value={money(totals?.income)}
+            sub={count == null ? " " : `${count} ${count === 1 ? "transaction" : "transactions"} this month`}
+          />
+          <StatTile label="Expenses" value={money(totals?.expenses)} sub="Purchases and bills" />
+          <StatTile label="Loan payments" value={money(totals?.loanPayments)} sub="Transfers into loans" />
+          <StatTile label="Net" value={money(totals?.net)} sub="Income less expenses" />
+        </div>
+      </OverviewSection>
+
       <div className="relative flex flex-wrap items-center justify-center gap-2">
         <Button variant="outline" size="icon" onClick={() => go(shiftMonth(month, -1))} aria-label="Previous month">
           <ChevronLeft className="h-4 w-4" />
         </Button>
-        <h2 className="min-w-40 text-center text-lg font-semibold tabular-nums" aria-live="polite">
+        <h2 className="min-w-56 text-center text-2xl font-bold tracking-tight tabular-nums sm:text-3xl" aria-live="polite">
           {format(monthDate, "MMMM yyyy")}
         </h2>
         <Button variant="outline" size="icon" onClick={() => go(shiftMonth(month, 1))} aria-label="Next month">
@@ -108,17 +122,6 @@ function CalendarContent() {
           <CircleAlert className="h-4 w-4" /> Could not load this month&apos;s transactions.
         </p>
       )}
-
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatTile
-          label="Income"
-          value={money(totals?.income)}
-          sub={count == null ? " " : `${count} ${count === 1 ? "transaction" : "transactions"} this month`}
-        />
-        <StatTile label="Expenses" value={money(totals?.expenses)} sub="Purchases and bills" />
-        <StatTile label="Loan payments" value={money(totals?.loanPayments)} sub="Transfers into loans" />
-        <StatTile label="Net" value={money(totals?.net)} sub="Income less expenses" />
-      </div>
 
       <MonthGrid month={month} days={days} weekEnds={weekEnds} today={today} onSelect={setSelected} onSelectWeekEnd={setSelectedWeekEnd} />
 

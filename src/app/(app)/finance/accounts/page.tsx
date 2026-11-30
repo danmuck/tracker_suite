@@ -50,6 +50,7 @@ import { formatCurrency } from "@/lib/finance/formatters";
 import { AccountEditTabs } from "@/components/finance/debt/account-edit-tabs";
 import { ACCOUNT_TYPES } from "@/lib/finance/constants";
 import type { Account, AccountFormData, AccountType } from "@/types/finance/account";
+import { OverviewSection } from "@/components/finance/overview-section";
 
 type TabValue = "all" | AccountType;
 
@@ -359,22 +360,24 @@ export default function AccountsPage() {
       ) : (
         <>
           {active.length > 0 && (
-            <div className="grid gap-4 grid-cols-2 lg:grid-cols-4">
-              {stats.map((stat) => (
-                <Card key={stat.label} className="py-4">
-                  <CardContent className="px-4">
-                    <p className="text-xs text-muted-foreground">{stat.label}</p>
-                    {stat.cents !== undefined ? (
-                      <p className={cn("text-lg font-bold mt-1", stat.className)}>
-                        {formatCurrency(stat.cents)}
-                      </p>
-                    ) : (
-                      <p className="text-lg font-bold mt-1">{stat.text}</p>
-                    )}
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
+            <OverviewSection id="accounts">
+              <div className="grid gap-4 grid-cols-2 lg:grid-cols-4">
+                {stats.map((stat) => (
+                  <Card key={stat.label} className="py-4">
+                    <CardContent className="px-4">
+                      <p className="text-xs text-muted-foreground">{stat.label}</p>
+                      {stat.cents !== undefined ? (
+                        <p className={cn("text-lg font-bold mt-1", stat.className)}>
+                          {formatCurrency(stat.cents)}
+                        </p>
+                      ) : (
+                        <p className="text-lg font-bold mt-1">{stat.text}</p>
+                      )}
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            </OverviewSection>
           )}
 
           {tab === "all" ? (

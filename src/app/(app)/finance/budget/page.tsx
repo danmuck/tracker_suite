@@ -20,6 +20,7 @@ import { budgetMonth } from "@/lib/finance/budget";
 import { parseMonth, shiftMonth } from "@/lib/finance/calendar";
 import { localTodayStr } from "@/lib/finance/dates";
 import { formatCurrency, parseDate } from "@/lib/finance/formatters";
+import { OverviewSection } from "@/components/finance/overview-section";
 
 export default function FinanceBudgetPage() {
   return (
@@ -76,11 +77,24 @@ function BudgetContent() {
     <div className="space-y-6">
       <PageHeader title="Budget" description="A monthly spending target for each category, against what you spent" />
 
+      <OverviewSection id="budget">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <StatTile label="Budgeted" value={money(totals?.budgeted)} sub={`Targets for ${format(monthDate, "MMMM")}`} />
+          <StatTile label="Spent" value={money(totals?.spent)} sub="In budgeted categories" />
+          <StatTile label="Expected" value={money(totals?.expected)} sub="Scheduled, still to come" />
+          <StatTile
+            label={totals && totals.left < 0 ? "Over" : "Left"}
+            value={money(totals && Math.abs(totals.left))}
+            sub="Budgeted less spent and expected"
+          />
+        </div>
+      </OverviewSection>
+
       <div className="relative flex flex-wrap items-center justify-center gap-2">
         <Button variant="outline" size="icon" onClick={() => go(shiftMonth(month, -1))} aria-label="Previous month">
           <ChevronLeft className="h-4 w-4" />
         </Button>
-        <h2 className="min-w-40 text-center text-lg font-semibold tabular-nums" aria-live="polite">
+        <h2 className="min-w-56 text-center text-2xl font-bold tracking-tight tabular-nums sm:text-3xl" aria-live="polite">
           {monthLabel}
         </h2>
         <Button variant="outline" size="icon" onClick={() => go(shiftMonth(month, 1))} aria-label="Next month">
@@ -98,17 +112,6 @@ function BudgetContent() {
           <CircleAlert className="h-4 w-4" /> Could not load this month&apos;s budget.
         </p>
       )}
-
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatTile label="Budgeted" value={money(totals?.budgeted)} sub={`Targets for ${format(monthDate, "MMMM")}`} />
-        <StatTile label="Spent" value={money(totals?.spent)} sub="In budgeted categories" />
-        <StatTile label="Expected" value={money(totals?.expected)} sub="Scheduled, still to come" />
-        <StatTile
-          label={totals && totals.left < 0 ? "Over" : "Left"}
-          value={money(totals && Math.abs(totals.left))}
-          sub="Budgeted less spent and expected"
-        />
-      </div>
 
       {empty ? (
         <EmptyState

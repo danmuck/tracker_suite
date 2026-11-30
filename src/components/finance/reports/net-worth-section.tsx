@@ -15,6 +15,7 @@ import { useNetWorth } from "@/hooks/finance/use-net-worth";
 import { formatCurrency, parseDate } from "@/lib/finance/formatters";
 import type { NetWorthPoint, NetWorthRange } from "@/types/finance/net-worth";
 import { axisDollars, dayLabel } from "./format";
+import { OverviewSection } from "@/components/finance/overview-section";
 
 const RANGES: { value: NetWorthRange; label: string }[] = [
   { value: "30d", label: "30 days" },
@@ -100,16 +101,18 @@ export function NetWorthSection() {
         <EmptyState icon={LineChartIcon} title="No accounts yet" description="Add an account to start tracking net worth." />
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-            <StatTile label="Net worth" value={formatCurrency(last.netWorth)} sub={`As of ${dayLabel(last.date)}`} />
-            <StatTile
-              label="Change"
-              value={points.length < 2 ? "—" : `${change > 0 ? "+" : ""}${formatCurrency(change)}`}
-              sub={points.length < 2 ? "Needs more history" : `Since ${dayLabel(first.date)}${first.estimated ? " (estimated)" : ""}`}
-            />
-            <StatTile label="Assets" value={formatCurrency(last.assets)} sub="Bank and cash" />
-            <StatTile label="Debts" value={formatCurrency(last.liabilities)} sub="Cards and loans" />
-          </div>
+          <OverviewSection id="reports.net-worth">
+            <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+              <StatTile label="Net worth" value={formatCurrency(last.netWorth)} sub={`As of ${dayLabel(last.date)}`} />
+              <StatTile
+                label="Change"
+                value={points.length < 2 ? "—" : `${change > 0 ? "+" : ""}${formatCurrency(change)}`}
+                sub={points.length < 2 ? "Needs more history" : `Since ${dayLabel(first.date)}${first.estimated ? " (estimated)" : ""}`}
+              />
+              <StatTile label="Assets" value={formatCurrency(last.assets)} sub="Bank and cash" />
+              <StatTile label="Debts" value={formatCurrency(last.liabilities)} sub="Cards and loans" />
+            </div>
+          </OverviewSection>
 
           <ChartCard
             title="Net worth over time"
