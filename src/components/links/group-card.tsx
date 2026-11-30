@@ -10,7 +10,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { getIcon } from "@/lib/icon-map";
+import { NamedIcon } from "@/lib/icon-map";
 import type { LinkGroup } from "@/types/links/link-group";
 import { linkGroupHref } from "@/lib/links/paths";
 
@@ -21,15 +21,13 @@ interface GroupCardProps {
 }
 
 export function GroupCard({ group, onEdit, onDelete }: GroupCardProps) {
-  const Icon = group.icon ? getIcon(group.icon) : getIcon("Link2");
-
   return (
     <Card className="relative overflow-hidden">
       <CardHeader className="pb-2">
         <div className="flex items-start justify-between">
           <Link href={linkGroupHref(group.slug)} className="flex items-center gap-2 flex-1 min-w-0">
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-muted">
-              <Icon className="h-4 w-4" />
+              <NamedIcon name={group.icon || "Link2"} className="h-4 w-4" />
             </div>
             <CardTitle className="text-base truncate hover:underline">
               {group.name}

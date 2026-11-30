@@ -1,5 +1,5 @@
 import { Badge } from "@/components/ui/badge";
-import { getIcon } from "@/lib/icon-map";
+import { NamedIcon } from "@/lib/icon-map";
 import type { Category } from "@/types/finance/category";
 
 interface CategoryBadgeProps {
@@ -20,8 +20,6 @@ export function CategoryBadge({ categoryName, categories }: CategoryBadgeProps) 
     );
   }
 
-  const Icon = getIcon(category.icon);
-
   return (
     <Badge
       variant="outline"
@@ -33,7 +31,7 @@ export function CategoryBadge({ categoryName, categories }: CategoryBadgeProps) 
         color: `color-mix(in oklab, ${category.color} 65%, var(--foreground))`,
       }}
     >
-      <Icon className="h-3 w-3" />
+      <NamedIcon name={category.icon} className="h-3 w-3" />
       {category.name}
     </Badge>
   );

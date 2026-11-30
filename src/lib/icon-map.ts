@@ -1,3 +1,4 @@
+import { createElement } from "react";
 import {
   Banknote,
   Receipt,
@@ -27,6 +28,7 @@ import {
   Gift,
   Landmark,
   type LucideIcon,
+  type LucideProps,
 } from "lucide-react";
 
 const iconMap: Record<string, LucideIcon> = {
@@ -61,6 +63,11 @@ const iconMap: Record<string, LucideIcon> = {
 
 export function getIcon(name: string): LucideIcon {
   return iconMap[name] ?? MoreHorizontal;
+}
+
+/** An icon by name, for rendering: looking one up inside a component's render trips the lint rule against components made during render */
+export function NamedIcon({ name, ...props }: { name: string } & LucideProps) {
+  return createElement(getIcon(name), props);
 }
 
 export default iconMap;
