@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bankBalance, cardBalance, creditPosition, creditUtilization, monthWeeks, parseMonth, shiftMonth, signedAmount, weekEndDate } from "./calendar";
+import { accountBalanceGroups, groupsNetWorth, bankBalance, cardBalance, creditPosition, creditUtilization, monthWeeks, parseMonth, shiftMonth, signedAmount, weekEndDate } from "./calendar";
 
 test("parseMonth keeps a valid month and falls back to today's month", () => {
   assert.equal(parseMonth("2026-12", "2026-11-27"), "2026-12");
@@ -114,4 +114,31 @@ test("creditUtilization is the owed share of the active cards' limits", () => {
   assert.equal(creditUtilization({ c: 500_000 }, accounts), 1.25);
   // Owed with no limit on any card: unknown
   assert.equal(creditUtilization({ n: 5_000 }, [{ _id: "n", type: "credit_card" }]), null);
+});
+
+test("accountBalanceGroups lists every account in the day's map by type, cash first then largest", () => {
+  const accounts = [
+    { _id: "a", type: "bank", name: "Checking" },
+    { _id: "b", type: "bank", name: "Savings" },
+    { _id: "w", type: "bank", name: "Wallet", isCash: true },
+    { _id: "c", type: "credit_card", name: "Card" },
+    { _id: "d", type: "debt", name: "Loan" },
+    { _id: "x", type: "credit_card", name: "Archived card" },
+  ];
+  const groups = accountBalanceGroups({ a: 10_000, b: 50_000, w: 2_000, c: 40_000, d: 90_000 }, accounts);
+  assert.deepEqual(groups.map((g) => g.type), ["bank", "credit_card", "debt"]);
+  assert.deepEqual(groups[0].rows.map((r) => r.account._id), ["w", "b", "a"]);
+  assert.deepEqual(groups.map((g) => g.total), [62_000, 40_000, 90_000]);
+  // No balance in the map: left out
+  assert.deepEqual(groups[1].rows.map((r) => r.account._id), ["c"]);
+  assert.equal(groupsNetWorth(groups), 62_000 - 40_000 - 90_000);
+});
+
+test("accountBalanceGroups keeps a zero balance and drops empty groups", () => {
+  const groups = accountBalanceGroups({ a: 0 }, [
+    { _id: "a", type: "bank" },
+    { _id: "c", type: "credit_card" },
+  ]);
+  assert.deepEqual(groups, [{ type: "bank", rows: [{ account: { _id: "a", type: "bank" }, balance: 0 }], total: 0 }]);
+  assert.deepEqual(accountBalanceGroups({}, [{ _id: "a", type: "bank" }]), []);
 });

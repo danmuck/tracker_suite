@@ -9,6 +9,7 @@ import { LoadingState } from "@/components/loading-state";
 import { StatTile } from "@/components/stat-tile";
 import { MonthGrid, type WeekEndTotals } from "@/components/finance/calendar/month-grid";
 import { DaySheet } from "@/components/finance/calendar/day-sheet";
+import { WeekEndSheet } from "@/components/finance/calendar/week-end-sheet";
 import { useAccounts } from "@/hooks/finance/use-accounts";
 import { useCategories } from "@/hooks/finance/use-categories";
 import { useSummary } from "@/hooks/finance/use-summary";
@@ -32,6 +33,8 @@ function CalendarContent() {
   const [monthParam, setMonthParam] = useQueryParam("month");
   const month = parseMonth(monthParam, today);
   const [selected, setSelected] = useState<string | null>(null);
+  /** The Saturday whose account balances are open, yyyy-MM-dd */
+  const [selectedWeekEnd, setSelectedWeekEnd] = useState<string | null>(null);
 
   const monthDate = useMemo(() => parseDate(`${month}-01`), [month]);
   const { summary, isLoading, isError } = useSummary("monthly", monthDate);
@@ -51,20 +54,26 @@ function CalendarContent() {
     return map;
   }, [current]);
 
-  const weekEnds = useMemo(() => {
+  /** Each account's end-of-day balance, by day, for this month and the next */
+  const balances = useMemo(() => {
     const next = nextSummary?.period.start.slice(0, 7) === nextMonth ? nextSummary : undefined;
-    const balances: Record<string, Record<string, number>> = {};
-    for (const d of [...(current?.days ?? []), ...(next?.days ?? [])]) balances[d.date.slice(0, 10)] = d.balances;
+    const map: Record<string, Record<string, number>> = {};
+    for (const d of [...(current?.days ?? []), ...(next?.days ?? [])]) map[d.date.slice(0, 10)] = d.balances;
+    return map;
+  }, [current, nextSummary, nextMonth]);
+
+  const weekEnds = useMemo(() => {
     const map: Record<string, WeekEndTotals | undefined> = {};
     for (const end of monthWeeks(month).map(weekEndDate)) {
       const b = balances[end];
       map[end] = b && { bank: bankBalance(b, accounts), credit: creditPosition(b, accounts), utilization: creditUtilization(b, accounts) };
     }
     return map;
-  }, [current, nextSummary, nextMonth, month, accounts]);
+  }, [balances, month, accounts]);
 
   function go(next: string) {
     setSelected(null);
+    setSelectedWeekEnd(null);
     // The current month is the default, so it needs no parameter
     setMonthParam(next === thisMonth ? null : next);
   }
@@ -111,14 +120,14 @@ function CalendarContent() {
         <StatTile label="Net" value={money(totals?.net)} sub="Income less expenses" />
       </div>
 
-      <MonthGrid month={month} days={days} weekEnds={weekEnds} today={today} onSelect={setSelected} />
+      <MonthGrid month={month} days={days} weekEnds={weekEnds} today={today} onSelect={setSelected} onSelectWeekEnd={setSelectedWeekEnd} />
 
       <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
         <Legend className="bg-green-500" label="Income" />
         <Legend className="bg-red-500" label="Expense" />
         <Legend className="bg-blue-500" label="Transfer" />
         <span>Upcoming transactions are dimmed.</span>
-        <span>Week end shows Bank / Cash and Credit at the end of each Saturday: credit is the balance owed, or the available credit when nothing is owed. Owed credit turns red at 25% of the limit.</span>
+        <span>Week end shows Bank / Cash and Credit at the end of each Saturday: credit is the balance owed, or the available credit when nothing is owed. Owed credit turns red at 25% of the limit. Select a week end to see every account&apos;s balance.</span>
       </p>
 
       <DaySheet
@@ -128,6 +137,14 @@ function CalendarContent() {
         categories={categories}
         today={today}
         onClose={() => setSelected(null)}
+      />
+
+      <WeekEndSheet
+        date={selectedWeekEnd}
+        balances={selectedWeekEnd ? balances[selectedWeekEnd] : undefined}
+        accounts={accounts}
+        today={today}
+        onClose={() => setSelectedWeekEnd(null)}
       />
     </div>
   );

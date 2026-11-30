@@ -95,6 +95,39 @@ export function creditUtilization(
   return limit > 0 ? owed / limit : null;
 }
 
+const BALANCE_GROUP_ORDER = ["bank", "credit_card", "debt"] as const;
+
+export interface AccountBalanceGroup<A> {
+  type: (typeof BALANCE_GROUP_ORDER)[number];
+  /** Cash first, then largest balance first */
+  rows: { account: A; balance: number }[];
+  /** Sum of the rows (cents) */
+  total: number;
+}
+
+/**
+ * Every account that has a balance in a day's map, grouped as bank, credit
+ * card and debt, with each group's total. Accounts missing from the map
+ * (archived ones) are left out, and so are groups with no account.
+ */
+export function accountBalanceGroups<A extends { _id: string; type: string; isCash?: boolean }>(
+  balances: Record<string, number>,
+  accounts: A[]
+): AccountBalanceGroup<A>[] {
+  return BALANCE_GROUP_ORDER.map((type) => {
+    const rows = accounts
+      .filter((a) => a.type === type && balances[a._id] != null)
+      .map((account) => ({ account, balance: balances[account._id] }))
+      .sort((a, b) => Number(!!b.account.isCash) - Number(!!a.account.isCash) || b.balance - a.balance);
+    return { type, rows, total: rows.reduce((sum, r) => sum + r.balance, 0) };
+  }).filter((g) => g.rows.length > 0);
+}
+
+/** Bank and cash less everything owed on cards and debt (cents) */
+export function groupsNetWorth(groups: { type: string; total: number }[]): number {
+  return groups.reduce((sum, g) => sum + (g.type === "bank" ? g.total : -g.total), 0);
+}
+
 /**
  * The Saturday (yyyy-MM-dd) that ends a `monthWeeks` row. For a month's last
  * row that is usually a day in the next month.

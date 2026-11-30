@@ -61,10 +61,12 @@ interface MonthGridProps {
   /** yyyy-MM-dd */
   today: string;
   onSelect: (date: string) => void;
+  /** Called with a row's Saturday (yyyy-MM-dd) when its week-end cell is chosen */
+  onSelectWeekEnd: (date: string) => void;
 }
 
 /** One month as a Sunday-to-Saturday grid of days with their transactions, and each week's closing totals */
-export function MonthGrid({ month, days, weekEnds, today, onSelect }: MonthGridProps) {
+export function MonthGrid({ month, days, weekEnds, today, onSelect, onSelectWeekEnd }: MonthGridProps) {
   const weeks = monthWeeks(month);
 
   return (
@@ -143,7 +145,14 @@ export function MonthGrid({ month, days, weekEnds, today, onSelect }: MonthGridP
                 </button>
               );
             }),
-            <WeekEndCell key={`end-${end}`} totals={totals} upcoming={end > today} className={bottom} />,
+            <WeekEndCell
+              key={`end-${end}`}
+              end={end}
+              totals={totals}
+              upcoming={end > today}
+              className={bottom}
+              onSelect={onSelectWeekEnd}
+            />,
           ];
         })}
       </div>
@@ -156,23 +165,37 @@ function highUtilization(totals: WeekEndTotals): boolean {
   return totals.credit < 0 && (totals.utilization == null || totals.utilization >= HIGH_UTILIZATION);
 }
 
-/** Closing totals for one week: cash (bank and cash accounts), and credit owed (negative) or available */
+/**
+ * Closing totals for one week: cash (bank and cash accounts), and credit owed (negative) or available.
+ * Choosing it opens every account's balance at that week end
+ */
 function WeekEndCell({
+  end,
   totals,
   upcoming,
   className,
+  onSelect,
 }: {
+  /** The row's Saturday, yyyy-MM-dd */
+  end: string;
   totals: WeekEndTotals | undefined;
   upcoming: boolean;
   className?: string;
+  onSelect: (date: string) => void;
 }) {
   const rows = [
     { label: "Cash", cents: totals?.bank, tone: totals && totals.bank < 0 ? TX_TEXT.debit : TX_TEXT.credit },
     { label: "Credit", cents: totals?.credit, tone: totals && highUtilization(totals) ? TX_TEXT.debit : TX_TEXT.transfer },
   ];
   return (
-    <div
-      className={cn("flex min-h-16 flex-col justify-center bg-background px-2 py-1 text-left sm:min-h-28 sm:px-4", className)}
+    <button
+      type="button"
+      onClick={() => onSelect(end)}
+      aria-label={`Week ending ${end}, all account balances`}
+      className={cn(
+        "flex min-h-16 flex-col justify-center bg-background px-2 py-1 text-left transition-colors hover:bg-accent/50 focus-visible:bg-accent/50 focus-visible:outline-none sm:min-h-28 sm:px-4",
+        className
+      )}
       title={upcoming ? "Projected totals at the end of this Saturday" : "Totals at the end of this Saturday"}
     >
       <dl className={cn("flex flex-col gap-1 whitespace-nowrap", upcoming && "opacity-70")}>
@@ -192,6 +215,6 @@ function WeekEndCell({
           </div>
         ))}
       </dl>
-    </div>
+    </button>
   );
 }
