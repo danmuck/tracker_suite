@@ -5,6 +5,14 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
+  /* The birthday banner: two copies of the line slide left by one copy's width, so the line
+     wraps around. Declared here so Tailwind emits the keyframes with the animate-birthday-marquee class */
+  --animate-birthday-marquee: birthday-marquee 20s linear infinite;
+  @keyframes birthday-marquee {
+    to {
+      transform: translateX(-50%);
+    }
+  }
   /* Dark-mode red for money-out text: deeper than red-400, less vivid than red-500 */
   --color-loss: oklch(0.68 0.17 23);
   --color-background: var(--background);
@@ -147,12 +155,5 @@
     html {
       scroll-behavior: smooth;
     }
-  }
-}
-
-/* The birthday banner: two copies of the line slide left by one copy's width, so the line wraps around. */
-@keyframes birthday-marquee {
-  to {
-    transform: translateX(-50%);
   }
 }

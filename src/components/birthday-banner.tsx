@@ -33,7 +33,7 @@ export function BirthdayBanner({ year }: { year: number }) {
   const box = "min-w-[100vw] shrink-0 pr-12";
   return (
     <div className="bg-brand text-brand-foreground sticky top-0 z-40 flex h-(--banner-h) items-center overflow-hidden text-sm font-medium whitespace-nowrap motion-reduce:justify-center">
-      <div className="flex w-max animate-[birthday-marquee_20s_linear_infinite] motion-reduce:hidden">
+      <div className="flex w-max animate-birthday-marquee motion-reduce:hidden">
         <span className={box}>{text}</span>
         <span className={box} aria-hidden>
           {text}
