@@ -47,6 +47,7 @@ const EXTRAS: Partial<Record<CollectionName, Extra>> = {
   financeSnapshots: { unique: { label: "date", key: (d) => String(d.date) } },
   financeGoals: { unique: { label: "accountId", key: (d) => String(d.accountId) } },
   financeBudgets: { unique: { label: "category", key: (d) => String(d.category) } },
+  financeWeeklyLimits: { unique: { label: "scope", key: (d) => String(d.scope) } },
   financeProfile: { unique: { label: "profile", key: () => "profile" } },
   scratchpads: { unique: { label: "projectId", key: (d) => String(d.projectId) }, oldIndexes: ["projectId_1"] },
 };

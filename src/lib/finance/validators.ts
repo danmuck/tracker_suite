@@ -84,6 +84,38 @@ export const budgetTargetSchema = z.object({
 });
 export type BudgetTargetInput = z.infer<typeof budgetTargetSchema>;
 
+/**
+ * A weekly limit's whole list of dated changes. Each is an amount in cents, a share of weekly
+ * take-home pay, or neither (the limit ends that week); never both.
+ */
+export const weeklyLimitSchema = z.object({
+  steps: z
+    .array(
+      z
+        .object({
+          from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Week must be yyyy-MM-dd"),
+          cents: z.number().int().min(1).max(100_000_000).nullable(),
+          percent: z.number().gt(0).max(1).nullable(),
+        })
+        .refine((s) => s.cents == null || s.percent == null, "A change is an amount or a percent, not both")
+    )
+    .max(200),
+});
+export type WeeklyLimitInput = z.infer<typeof weeklyLimitSchema>;
+
+/** A recurring transaction's dated amount changes, in dollars. An empty list removes them. */
+export const amountScheduleSchema = z.object({
+  entries: z
+    .array(
+      z.object({
+        effectiveDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date must be yyyy-MM-dd"),
+        amount: z.number().positive("Amount must be positive").max(100_000_000),
+      })
+    )
+    .max(200),
+});
+export type AmountScheduleInput = z.infer<typeof amountScheduleSchema>;
+
 const goalName = z.string().trim().min(1, "Name is required").max(60);
 const goalTargetDollars = z.number().min(0.01).max(100_000_000);
 const goalDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date must be yyyy-MM-dd");

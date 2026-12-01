@@ -29,6 +29,10 @@ export interface FinanceSample {
   budgetsFrom: string;
   /** One goal per sample account `key`; `targetDollars` only for a savings goal */
   goals: { name: string; account: string; targetDollars?: number; targetDate?: string }[];
+  /** Weekly limits that start four weeks back: `scope` is "_overall" or a category */
+  weeklyLimits: { scope: string; cents?: number; percent?: number }[];
+  /** yyyy-MM-dd */
+  weeklyLimitsFrom: string;
   /** Recorded balances exist for today and for this many weeks ago */
   snapshotWeeksAgo: number[];
 }
@@ -118,6 +122,11 @@ export function financeSample(today: Date): FinanceSample {
       { category: "subscriptions", cents: 6000 },
     ],
     budgetsFrom: format(addMonths(today, -1), "yyyy-MM"),
+    weeklyLimits: [
+      { scope: "_overall", percent: 0.15 },
+      { scope: "spending", cents: 7500 },
+    ],
+    weeklyLimitsFrom: day(-28),
     goals: [
       // On the account the salary lands in, so the sample goal has a date to show
       { name: "Emergency fund", account: "checking", targetDollars: 10000, targetDate: format(addMonths(today, 12), "yyyy-MM-dd") },

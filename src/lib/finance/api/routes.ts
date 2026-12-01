@@ -19,6 +19,7 @@ import { getNetWorth } from "./net-worth-handlers";
 import { getPlan, setupPlan, unlinkPlan, updatePlan } from "./payment-plan-handlers";
 import { getProfile, mergeRent, saveProfile } from "./profile-handlers";
 import { getProjection, getSummary, getYearSpending, postProjection } from "./projection-handlers";
+import { setAmountSchedule } from "./schedule-handlers";
 import {
   createTransaction,
   deleteTransaction,
@@ -26,6 +27,7 @@ import {
   listTransactions,
   updateTransaction,
 } from "./transaction-handlers";
+import { listWeeklyLimits, setWeeklyLimit } from "./weekly-limit-handlers";
 
 /** Every Finance route ensures the Cash account first, as connectDB's seed does on the server. */
 const withCash =
@@ -66,10 +68,13 @@ export const financeRoutes: RouteDef[] = [
   { method: "GET", path: "/api/transactions/:transactionId", handler: withCash(getTransaction), failure: "Failed to fetch transaction" },
   { method: "PUT", path: "/api/transactions/:transactionId", handler: withCash(updateTransaction), failure: "Failed to update transaction" },
   { method: "DELETE", path: "/api/transactions/:transactionId", handler: withCash(deleteTransaction), failure: "Failed to delete transaction" },
+  { method: "PUT", path: "/api/transactions/:transactionId/schedule", handler: withCash(setAmountSchedule), failure: "Failed to update the amount changes" },
   { method: "GET", path: "/api/categories", handler: withCash(noConflict(listCategories)), failure: "Failed to fetch categories" },
   { method: "POST", path: "/api/categories", handler: withCash(noConflict(createCategory)), failure: "Failed to create category" },
   { method: "GET", path: "/api/budgets", handler: withCash(listBudgets), failure: "Failed to fetch budgets" },
   { method: "PUT", path: "/api/budgets/:category", handler: withCash(setBudgetTarget), failure: "Failed to update budget" },
+  { method: "GET", path: "/api/weekly-limits", handler: withCash(listWeeklyLimits), failure: "Failed to fetch weekly limits" },
+  { method: "PUT", path: "/api/weekly-limits/:scope", handler: withCash(setWeeklyLimit), failure: "Failed to update weekly limit" },
   { method: "GET", path: "/api/goals", handler: withCash(listGoals), failure: "Failed to fetch goals" },
   { method: "POST", path: "/api/goals", handler: withCash(createGoal), failure: "Failed to create goal" },
   { method: "PUT", path: "/api/goals/:goalId", handler: withCash(updateGoal), failure: "Failed to update goal" },

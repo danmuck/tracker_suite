@@ -18,6 +18,7 @@ import { financeRoutes } from "@/lib/finance/api/routes";
 import type { TransactionDoc } from "@/lib/finance/api/docs";
 import type { Account } from "@/types/finance/account";
 import type { Budget } from "@/types/finance/budget";
+import type { WeeklyLimit } from "@/types/finance/weekly-limit";
 import type { Goal, GoalWithStatus } from "@/types/finance/goal";
 import type { BalanceSnapshot, NetWorthData } from "@/types/finance/net-worth";
 import type { Category } from "@/types/finance/category";
@@ -200,6 +201,12 @@ test("loadSampleData fills Finance through the real handlers, relative to today,
     ["subscriptions", [{ from: "2026-10", cents: 6000 }]],
   ]);
   assert.ok(sampleBudgets.every((b) => defaults.includes(b.category)));
+  // Four weeks before 17 Nov 2026 is 20 Oct, a Tuesday: stored on that week's Sunday
+  const sampleLimits = await store.collection<WeeklyLimit>("financeWeeklyLimits").find({}, { sort: { scope: 1 } });
+  assert.deepEqual(sampleLimits.map((l) => [l.scope, l.steps]), [
+    ["_overall", [{ from: "2026-10-18", cents: null, percent: 0.15 }]],
+    ["spending", [{ from: "2026-10-18", cents: 7500, percent: null }]],
+  ]);
   const nameOf = new Map(accts.map((a) => [a._id, a.name]));
   const sampleGoals = await store.collection<Goal>("financeGoals").find({}, { sort: { name: 1 } });
   assert.deepEqual(sampleGoals.map((g) => [g.name, nameOf.get(g.accountId), g.kind, g.targetCents, g.startCents, g.targetDate]), [

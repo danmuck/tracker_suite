@@ -194,7 +194,9 @@ export function TransactionForm({
             disabled={amountManaged}
           />
           {amountManaged && (
-            <p className="text-xs text-muted-foreground">Managed by Datasheet</p>
+            <p className="text-xs text-muted-foreground">
+              This amount changes over time. Change it in Budget, Recurring, or in the Datasheet for Salary, Rent and loan payments.
+            </p>
           )}
           {errors.amount && (
             <p className="text-xs text-destructive">{errors.amount}</p>

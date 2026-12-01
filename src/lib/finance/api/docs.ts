@@ -17,12 +17,14 @@ import type { Goal } from "@/types/finance/goal";
 import type { BalanceSnapshot } from "@/types/finance/net-worth";
 import type { FinanceProfileData } from "@/types/finance/datasheet";
 import type { RecurrenceFrequency, TransactionType } from "@/types/finance/transaction";
+import type { WeeklyLimit } from "@/types/finance/weekly-limit";
 
 export type AccountDoc = Account;
 export type CategoryDoc = Category;
 export type BudgetDoc = Budget;
 export type GoalDoc = Goal;
 export type SnapshotDoc = BalanceSnapshot;
+export type WeeklyLimitDoc = WeeklyLimit;
 
 export interface StoredRule {
   frequency: RecurrenceFrequency;
@@ -69,6 +71,8 @@ export const transactions = (store: Store): Collection<TransactionDoc> =>
   store.collection<TransactionDoc>("transactions");
 export const categories = (store: Store): Collection<CategoryDoc> => store.collection<CategoryDoc>("financeCategories");
 export const budgets = (store: Store): Collection<BudgetDoc> => store.collection<BudgetDoc>("financeBudgets");
+export const weeklyLimits = (store: Store): Collection<WeeklyLimitDoc> =>
+  store.collection<WeeklyLimitDoc>("financeWeeklyLimits");
 export const goals = (store: Store): Collection<GoalDoc> => store.collection<GoalDoc>("financeGoals");
 export const snapshots = (store: Store): Collection<SnapshotDoc> => store.collection<SnapshotDoc>("financeSnapshots");
 export const profiles = (store: Store): Collection<ProfileDoc> => store.collection<ProfileDoc>("financeProfile");
@@ -133,6 +137,14 @@ export function shapeBudget(raw: BudgetDoc): BudgetDoc {
     .map((t) => ({ from: t.from, cents: t.cents ?? null }))
     .sort((a, b) => a.from.localeCompare(b.from));
   return { ...raw, targets };
+}
+
+/** Steps as plain `{ from, cents, percent }` in week order, whatever the store returned alongside. */
+export function shapeWeeklyLimit(raw: WeeklyLimitDoc): WeeklyLimitDoc {
+  const steps = (raw.steps ?? [])
+    .map((s) => ({ from: s.from, cents: s.cents ?? null, percent: s.percent ?? null }))
+    .sort((a, b) => a.from.localeCompare(b.from));
+  return { ...raw, steps };
 }
 
 export function shapeCategory(raw: CategoryDoc): CategoryDoc {

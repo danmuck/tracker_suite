@@ -40,6 +40,11 @@ export async function updateTransaction(id: string, data: Partial<TransactionFor
   return send(`/api/transactions/${id}`, "PUT", data);
 }
 
+/** Replaces a recurring transaction's dated amount changes (dollars); an empty list removes them. */
+export async function setAmountSchedule(id: string, entries: { effectiveDate: string; amount: number }[]) {
+  return send(`/api/transactions/${id}/schedule`, "PUT", { entries });
+}
+
 export async function deleteTransaction(id: string) {
   return send(`/api/transactions/${id}`, "DELETE");
 }

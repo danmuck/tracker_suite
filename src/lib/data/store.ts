@@ -30,6 +30,7 @@ export const COLLECTIONS = {
   financeBudgets: { unique: ["category"] },
   financeGoals: { unique: ["accountId"] },
   financeSnapshots: { unique: ["date"] },
+  financeWeeklyLimits: { unique: ["scope"] },
   projects: { unique: [] },
   tasks: { unique: [] },
   scratchpads: { unique: ["projectId"] },

@@ -9,7 +9,7 @@ import type { LinkItem } from "@/types/links/link";
 import type { Listing, Tour } from "@/types/future/apartments";
 import { SETTINGS_RECORD_KEY } from "@/lib/future/validators";
 import { dispatch, unwrap } from "@/lib/data/dispatch";
-import { accounts, budgets, categories, goals, profiles, snapshots, transactions } from "@/lib/finance/api/docs";
+import { accounts, budgets, categories, goals, profiles, snapshots, transactions, weeklyLimits } from "@/lib/finance/api/docs";
 import { financeRoutes } from "@/lib/finance/api/routes";
 import { projects, scratchpads, tasks } from "@/lib/projects/api/handlers";
 import { projectsRoutes } from "@/lib/projects/api/routes";
@@ -100,6 +100,7 @@ async function loadFinance(store: Store, today: Date): Promise<void> {
   await categories(store).deleteMany({});
   await profiles(store).deleteMany({});
   await budgets(store).deleteMany({});
+  await weeklyLimits(store).deleteMany({});
   await goals(store).deleteMany({});
   await snapshots(store).deleteMany({});
 
@@ -141,6 +142,11 @@ async function loadFinance(store: Store, today: Date): Promise<void> {
 
   for (const { category, cents } of sample.budgets) {
     await request("PUT", `/api/budgets/${encodeURIComponent(category)}`, { from: sample.budgetsFrom, cents });
+  }
+  for (const { scope, cents, percent } of sample.weeklyLimits) {
+    await request("PUT", `/api/weekly-limits/${encodeURIComponent(scope)}`, {
+      steps: [{ from: sample.weeklyLimitsFrom, cents: cents ?? null, percent: percent ?? null }],
+    });
   }
   for (const { account, ...goal } of sample.goals) {
     await request("POST", "/api/goals", { ...goal, accountId: idOf(account) });
