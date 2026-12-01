@@ -149,3 +149,10 @@
     }
   }
 }
+
+/* The birthday banner: two copies of the line slide left by one copy's width, so the line wraps around. */
+@keyframes birthday-marquee {
+  to {
+    transform: translateX(-50%);
+  }
+}

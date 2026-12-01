@@ -30,7 +30,7 @@ export function SiteHeader() {
 	};
 
 	return (
-		<header className="bg-background/80 sticky top-0 z-40 border-b border-brand backdrop-blur">
+		<header className="bg-background/80 sticky top-(--banner-h) z-40 border-b border-brand backdrop-blur">
 			{/* Pinned to the far left of the bar, outside the centered row */}
 			<SidebarTrigger className="absolute top-1/2 left-3 -translate-y-1/2" />
 			{/* Extra left padding keeps the logo clear of the toggle until the row has side margins */}

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "r
 import { usePathname } from "next/navigation";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/app-sidebar";
+import { BirthdayBanner, useBirthdayYear } from "@/components/birthday-banner";
 import { SiteHeader } from "@/components/site/site-header";
 import { isAppPath } from "@/lib/modules";
 
@@ -65,6 +66,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const setOpen = useCallback((next: boolean) => writeOverride({ inApp, open: next }), [inApp]);
 
+  const birthdayYear = useBirthdayYear();
+
   // Moving between the landing page and the app ends the override; the first mount does not.
   const lastInApp = useRef(inApp);
   useEffect(() => {
@@ -74,7 +77,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [inApp]);
 
   return (
-    <SidebarProvider open={open} onOpenChange={setOpen} className="flex-col">
+    <SidebarProvider
+      open={open}
+      onOpenChange={setOpen}
+      className="flex-col"
+      // The nav bar and the sidebar sit below the banner by this much.
+      style={{ "--banner-h": birthdayYear ? "2rem" : "0px" } as React.CSSProperties}
+    >
+      {birthdayYear && <BirthdayBanner year={birthdayYear} />}
       <SiteHeader />
       <div className="flex min-h-0 flex-1">
         <AppSidebar />

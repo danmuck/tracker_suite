@@ -25,7 +25,7 @@ export function AppSidebar() {
   const activeModuleId = moduleForPath(pathname)?.id;
 
   return (
-    <Sidebar collapsible="icon" className="top-14 h-[calc(100svh-3.5rem)]">
+    <Sidebar collapsible="icon" className="top-[calc(3.5rem+var(--banner-h))] h-[calc(100svh-3.5rem-var(--banner-h))]">
       <SidebarContent>
         {/* Global nav */}
         <SidebarGroup>
