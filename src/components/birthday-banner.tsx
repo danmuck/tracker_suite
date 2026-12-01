@@ -1,6 +1,10 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { Pacifico } from "next/font/google";
+
+// Downloaded at build time and served from this site. Not preloaded: it is used one day a year.
+const festive = Pacifico({ weight: "400", subsets: ["latin"], preload: false });
 
 const STEPH_BIRTH_YEAR = 1987;
 
@@ -27,12 +31,12 @@ export function useBirthdayYear() {
  * Its height is `--banner-h`, set by the app shell.
  */
 export function BirthdayBanner({ year }: { year: number }) {
-  const text = `🎂 Happy Birthday Steph & Hunter! (${year - STEPH_BIRTH_YEAR} in case you forgot you are getting old x ) 🎉`;
+  const text = `🎂 Happy Birthday Steph & Hunter! (${year - STEPH_BIRTH_YEAR} in case that you forgot... you are getting old x ) 🎉`;
   // Two copies, each in a box as wide as the screen (or the text, if that is wider), so the
   // second sits exactly one screen behind the first. Sliding the pair by one box loops it.
   const box = "min-w-[100vw] shrink-0 pr-12";
   return (
-    <div className="bg-brand text-brand-foreground sticky top-0 z-40 flex h-(--banner-h) items-center overflow-hidden text-sm font-medium whitespace-nowrap motion-reduce:justify-center">
+    <div className={`${festive.className} sticky top-0 z-40 flex h-(--banner-h) items-center overflow-hidden bg-blue-900 text-xl tracking-wide whitespace-nowrap text-white motion-reduce:justify-center`}>
       <div className="flex w-max animate-birthday-marquee motion-reduce:hidden">
         <span className={box}>{text}</span>
         <span className={box} aria-hidden>

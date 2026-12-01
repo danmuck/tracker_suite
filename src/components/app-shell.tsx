@@ -82,7 +82,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       onOpenChange={setOpen}
       className="flex-col"
       // The nav bar and the sidebar sit below the banner by this much.
-      style={{ "--banner-h": birthdayYear ? "2rem" : "0px" } as React.CSSProperties}
+      style={{ "--banner-h": birthdayYear ? "2.75rem" : "0px" } as React.CSSProperties}
     >
       {birthdayYear && <BirthdayBanner year={birthdayYear} />}
       <SiteHeader />
