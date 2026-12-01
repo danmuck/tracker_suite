@@ -37,16 +37,23 @@ func envOr(name, fallback string) string {
 	return fallback
 }
 
-func mongo() string     { return envOr("MONGO", "mongodb://localhost:27017") }
-func backupDir() string { return envOr("BACKUP_DIR", "backups") }
+func mongo() string { return envOr("MONGO", "mongodb://localhost:27017") }
+
+// shownMongo is the server address for messages, with any user name and password hidden.
+func shownMongo() string { return redactURI(mongo()) }
+func backupDir() string  { return envOr("BACKUP_DIR", "backups") }
 
 // --- Databases ------------------------------------------------------------------------------
 
 // listDatabases is the databases on the server; ok is false when they cannot be listed (no
 // mongosh, or the server is down).
 func listDatabases() (names []string, ok bool) {
-	out, err := exec.Command("mongosh", "--quiet", mongo(), "--eval",
-		`db.adminCommand({listDatabases:1,nameOnly:true}).databases.map(d=>d.name).join("\n")`).Output()
+	// The address goes through the environment, not the command line, where other users of
+	// the machine could read a password in it
+	cmd := exec.Command("mongosh", "--nodb", "--quiet", "--eval",
+		`connect(process.env.TASKS_MONGO).adminCommand({listDatabases:1,nameOnly:true}).databases.map(d=>d.name).join("\n")`)
+	cmd.Env = append(os.Environ(), "TASKS_MONGO="+mongo())
+	out, err := cmd.Output()
 	if err != nil {
 		return nil, false
 	}
@@ -77,7 +84,7 @@ func liveCheck(name string) error {
 func chooseDatabase(question string, ifMissing int) (database, error) {
 	known, listed := listDatabases()
 	if !listed {
-		fmt.Printf("Could not list the databases at %s; type the name.\n", mongo())
+		fmt.Printf("Could not list the databases at %s; type the name.\n", shownMongo())
 	}
 	name := env("DB")
 	if name == "" {
@@ -96,7 +103,7 @@ func chooseDatabase(question string, ifMissing int) (database, error) {
 	exists := !listed || slices.Contains(known, name)
 	if !exists {
 		if ifMissing == missingStops {
-			return database{}, stopf("There is no database named %q at %s. %s", name, mongo(), nothingChanged)
+			return database{}, stopf("There is no database named %q at %s. %s", name, shownMongo(), nothingChanged)
 		}
 		if err := confirm(fmt.Sprintf("There is no database named %q yet. Create it?", name), "YES"); err != nil {
 			return database{}, err
@@ -151,12 +158,33 @@ func dump(db, label string, quiet bool) (string, error) {
 		return "", stopf("Could not make the folder %s private: %v. %s", dir, err, nothingChanged)
 	}
 	file := filepath.Join(dir, backupFileName(db, time.Now(), label))
-	if err := run(nil, "mongodump", dumpArgs(mongo(), db, file, quiet)...); err != nil {
+	err := withToolConfig(func(config string) error {
+		return run(nil, "mongodump", dumpArgs(config, db, file, quiet)...)
+	})
+	if err != nil {
 		return "", err
 	}
 	// The folder is already private; this covers a file that is later moved out of it
 	_ = os.Chmod(file, 0o600)
 	return file, nil
+}
+
+// withToolConfig writes the server address to a private temporary config file for mongodump or
+// mongorestore, runs use with its path, and removes it.
+func withToolConfig(use func(config string) error) error {
+	file, err := os.CreateTemp("", "tasks-mongo-*.yaml") // made with mode 0600
+	if err != nil {
+		return stopf("Could not write a temporary settings file: %v. %s", err, nothingChanged)
+	}
+	defer os.Remove(file.Name())
+	_, err = file.WriteString(toolConfig(mongo()))
+	if closeErr := file.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return stopf("Could not write a temporary settings file: %v. %s", err, nothingChanged)
+	}
+	return use(file.Name())
 }
 
 // backupFiles is the backup files in the backup folder and in this folder, by name.
@@ -231,7 +259,7 @@ func dev() error {
 		return err
 	}
 	uri := mongo() + "/" + db
-	fmt.Println("Using " + uri)
+	fmt.Println("Using " + redactURI(uri))
 	// A variable set here wins over the one in .env.local
 	return run([]string{"MONGODB_URI=" + uri}, "npm", "run", "dev")
 }
@@ -350,7 +378,9 @@ func restore() error {
 		}
 		fmt.Printf("Saved the current %s to %s\n", db.name, saved)
 	}
-	return run(nil, "mongorestore", restoreArgs(mongo(), file, db.name, from)...)
+	return withToolConfig(func(config string) error {
+		return run(nil, "mongorestore", restoreArgs(config, file, db.name, from)...)
+	})
 }
 
 func menu() error {

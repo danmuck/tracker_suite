@@ -76,8 +76,8 @@ func TestIsBackupFile(t *testing.T) {
 }
 
 func TestDumpArgs(t *testing.T) {
-	got := dumpArgs("mongodb://localhost:27017", "dps_fn", "backups/x.archive.gz", false)
-	want := []string{"--uri=mongodb://localhost:27017", "--db=dps_fn", "--gzip", "--archive=backups/x.archive.gz"}
+	got := dumpArgs("/tmp/c.yaml", "dps_fn", "backups/x.archive.gz", false)
+	want := []string{"--config=/tmp/c.yaml", "--db=dps_fn", "--gzip", "--archive=backups/x.archive.gz"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("got %v", got)
 	}
@@ -87,9 +87,9 @@ func TestDumpArgs(t *testing.T) {
 }
 
 func TestRestoreArgs(t *testing.T) {
-	whole := restoreArgs("mongodb://localhost:27017", "b.archive.gz", "dps_fn", "")
+	whole := restoreArgs("/tmp/c.yaml", "b.archive.gz", "dps_fn", "")
 	want := []string{
-		"--uri=mongodb://localhost:27017", "--gzip", "--archive=b.archive.gz", "--drop",
+		"--config=/tmp/c.yaml", "--gzip", "--archive=b.archive.gz", "--drop",
 		"--nsFrom=$db$.$coll$", "--nsTo=dps_fn.$coll$",
 	}
 	if !slices.Equal(whole, want) {
@@ -98,5 +98,36 @@ func TestRestoreArgs(t *testing.T) {
 	one := restoreArgs("u", "b.archive.gz", "dps_fn", "test")[4:]
 	if !slices.Equal(one, []string{"--nsInclude=test.*", "--nsFrom=test.$coll$", "--nsTo=dps_fn.$coll$"}) {
 		t.Fatalf("got %v", one)
+	}
+}
+
+func TestRedactURIHidesCredentials(t *testing.T) {
+	cases := map[string]string{
+		"mongodb://localhost:27017":                               "mongodb://localhost:27017",
+		"mongodb://app:s3cret@db.example:27017/?authSource=admin": "mongodb://***@db.example:27017/?authSource=admin",
+		"mongodb://app@db.example":                                "mongodb://***@db.example",
+		"mongodb://app:p%40ss@h1,h2/x":                            "mongodb://***@h1,h2/x",
+	}
+	for uri, want := range cases {
+		got := redactURI(uri)
+		if got != want {
+			t.Errorf("redactURI(%q) = %q, want %q", uri, got, want)
+		}
+		if strings.Contains(got, "s3cret") || strings.Contains(got, "p%40ss") {
+			t.Errorf("redactURI(%q) leaked the password: %q", uri, got)
+		}
+	}
+}
+
+func TestNoArgumentCarriesTheServerAddress(t *testing.T) {
+	const secret = "mongodb://app:s3cret@db.example:27017"
+	all := append(dumpArgs("/tmp/c.yaml", "d", "f", true), restoreArgs("/tmp/c.yaml", "f", "d", "x")...)
+	for _, arg := range all {
+		if strings.Contains(arg, "s3cret") || strings.Contains(arg, "mongodb://") {
+			t.Errorf("argument carries the address: %q", arg)
+		}
+	}
+	if got := toolConfig(secret); got != "uri: \"mongodb://app:s3cret@db.example:27017\"\n" {
+		t.Errorf("toolConfig = %q", got)
 	}
 }

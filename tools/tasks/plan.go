@@ -77,19 +77,43 @@ func isBackupFile(name string) bool {
 	return strings.HasSuffix(name, ".archive.gz") || strings.HasSuffix(name, ".archive")
 }
 
-func dumpArgs(uri, db, file string, quiet bool) []string {
+// redactURI is a server address safe to print: a user name and password in it become "***".
+func redactURI(uri string) string {
+	start := 0
+	if scheme := strings.Index(uri, "://"); scheme >= 0 {
+		start = scheme + 3
+	}
+	// Credentials sit before the last @ of the host part, which ends at the first / or ?
+	end := len(uri)
+	if stop := strings.IndexAny(uri[start:], "/?"); stop >= 0 {
+		end = start + stop
+	}
+	at := strings.LastIndex(uri[start:end], "@")
+	if at < 0 {
+		return uri
+	}
+	return uri[:start] + "***" + uri[start+at:]
+}
+
+// toolConfig is the config file handed to mongodump and mongorestore. The address goes there,
+// not on the command line, where other users of the machine could read a password in it.
+func toolConfig(uri string) string {
+	return "uri: " + strconv.Quote(uri) + "\n"
+}
+
+func dumpArgs(config, db, file string, quiet bool) []string {
 	args := []string{}
 	if quiet {
 		args = append(args, "--quiet")
 	}
-	return append(args, "--uri="+uri, "--db="+db, "--gzip", "--archive="+file)
+	return append(args, "--config="+config, "--db="+db, "--gzip", "--archive="+file)
 }
 
 // restoreArgs restores a gzip archive into db, replacing collections of the same name. With
 // from, only that database in the file is used. Without it every collection in the file goes
 // into db, which is right for a file that holds one database.
-func restoreArgs(uri, file, db, from string) []string {
-	args := []string{"--uri=" + uri, "--gzip", "--archive=" + file, "--drop"}
+func restoreArgs(config, file, db, from string) []string {
+	args := []string{"--config=" + config, "--gzip", "--archive=" + file, "--drop"}
 	if from != "" {
 		args = append(args, "--nsInclude="+from+".*", "--nsFrom="+from+".$coll$")
 	} else {
