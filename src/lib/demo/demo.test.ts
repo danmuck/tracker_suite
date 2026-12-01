@@ -1,5 +1,5 @@
 import test from "node:test";
-import { format } from "date-fns";
+import { addDays, format } from "date-fns";
 import assert from "node:assert/strict";
 import { COLLECTIONS, type BaseDoc, type Collection, type CollectionName, type Store } from "@/lib/data/store";
 import { BrowserStore } from "@/lib/data/browser-store";
@@ -184,14 +184,14 @@ test("loadSampleData fills Finance through the real handlers, relative to today,
   const txs = await store.collection<TransactionDoc>("transactions").find({}, { sort: { date: 1 } });
   assert.equal(txs.length, 14);
   const oneOff = txs.filter((x) => !x.isRecurring);
-  assert.deepEqual([oneOff.length, oneOff[0].date, oneOff[11].date], [12, "2026-10-21T00:00:00.000Z", "2026-11-25T00:00:00.000Z"]);
+  assert.deepEqual([oneOff.length, oneOff[0].date, oneOff[11].date], [12, "2026-10-17T00:00:00.000Z", "2026-11-27T00:00:00.000Z"]);
   assert.deepEqual(oneOff.filter((x) => !x.balanceApplied).map((x) => x.description), ["Internet bill", "Auto loan payment"]);
   const defaults = (await store.collection<Category>("financeCategories").find()).map((c) => c.name);
   assert.equal(defaults.length, 9);
   assert.ok(txs.every((x) => x.categoryTags.length > 0 && x.categoryTags.every((tag) => defaults.includes(tag))));
   assert.ok(new Set(oneOff.flatMap((x) => x.categoryTags)).size >= 7);
   const [salary, rent] = [txs.find((x) => x.description === "Salary")!, txs.find((x) => x.description === "Rent")!];
-  assert.deepEqual([salary.date, rent.date, rent.amount], ["2026-09-22T00:00:00.000Z", "2026-08-01T00:00:00.000Z", 145000]);
+  assert.deepEqual([salary.date, rent.date, rent.amount], ["2026-09-18T00:00:00.000Z", "2026-08-01T00:00:00.000Z", 145000]);
   assert.ok(salary.amountSchedule!.length >= 1 && salary.amount > 100000 && salary.amount < 300000); // net pay per paycheck
   assert.equal(await store.collection("financeProfile").count(), 1);
   const sampleBudgets = await store.collection<Budget>("financeBudgets").find({}, { sort: { category: 1 } });
@@ -242,6 +242,29 @@ test("the sample gives the dashboard, summary and projections something to show"
   assert.equal(projection.status, 200);
   assert.ok((projection.body as { data: ProjectionResult }).data.timeline.length > 10);
   assert.equal(((await get("/api/accounts")).body as Account[]).length, 5);
+});
+
+test("the Finance sample is dated from a Friday payday whatever day it is loaded", async () => {
+  // Monday 16 to Sunday 22 November 2026; Friday is the 20th
+  for (let d = 16; d <= 22; d++) {
+    const today = new Date(2026, 10, d, 10);
+    const todayStr = `2026-11-${d}`;
+    const sample = financeSample(today);
+    const payday = d >= 20 ? "2026-11-20" : "2026-11-13";
+    const salary = sample.transactions.find((t) => t.key === "salary")!;
+    assert.equal(new Date(`${salary.date}T12:00:00`).getDay(), 5, `payday is a Friday when loaded on the ${d}th`);
+    const dateOf = (description: string) => sample.transactions.filter((t) => t.description === description).map((t) => t.date);
+    // The rest keeps its place around payday: bonus 18 days before, upcoming bills after today
+    assert.deepEqual(dateOf("Year-end bonus"), [format(addDays(new Date(`${payday}T12:00:00`), -18), "yyyy-MM-dd")]);
+    assert.ok([...dateOf("Internet bill"), ...dateOf("Auto loan payment")].every((date) => date > todayStr));
+    assert.ok(sample.transactions.filter((t) => !t.isRecurring && !["Internet bill", "Auto loan payment"].includes(t.description)).every((t) => t.date < todayStr));
+
+    // The same balances on every day of the week
+    const store = new BrowserStore(memoryStorage());
+    await loadSampleData(store, today);
+    const accts = await store.collection<Account>("accounts").find();
+    assert.deepEqual(Object.fromEntries(accts.map((a) => [a.name, a.balance])), SAMPLE_BALANCES, `balances when loaded on the ${d}th`);
+  }
 });
 
 test("sample bodies pass the module's own validation", () => {

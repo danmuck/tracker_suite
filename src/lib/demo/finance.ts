@@ -37,8 +37,21 @@ export interface FinanceSample {
   snapshotWeeksAgo: number[];
 }
 
+/** Friday, as `Date.getDay()` numbers it. */
+const PAYDAY_WEEKDAY = 5;
+
+/** The most recent payday: today when today is a Friday, otherwise the Friday before. */
+export function lastPayday(today: Date): Date {
+  return addDays(today, -((today.getDay() - PAYDAY_WEEKDAY + 7) % 7));
+}
+
 export function financeSample(today: Date): FinanceSample {
-  const day = (offset: number) => format(addDays(today, offset), "yyyy-MM-dd");
+  // Transactions are dated from the most recent payday, not from today, so the salary always
+  // lands on a Friday and the rest keeps its place around it whatever day the sample is loaded.
+  // Offsets below zero are always in the past; the upcoming ones are at least 10 days after
+  // payday, so they are still ahead when today is the Thursday after it.
+  const payday = lastPayday(today);
+  const day = (offset: number) => format(addDays(payday, offset), "yyyy-MM-dd");
   const oneOff = (
     offset: number,
     type: TransactionFormData["type"],
@@ -80,8 +93,8 @@ export function financeSample(today: Date): FinanceSample {
       oneOff(-6, "transfer", "checking", 200, "Card payment", ["credit", "transfer"], "card"),
       oneOff(-4, "debit", "card", 38.75, "Hardware store", ["other"]),
       oneOff(-2, "debit", "checking", 64.1, "Groceries", ["spending"]),
-      oneOff(3, "debit", "checking", 55, "Internet bill", ["bills"]),
-      oneOff(8, "transfer", "checking", 245, "Auto loan payment", ["loans", "transfer"], "loan"),
+      oneOff(10, "debit", "checking", 55, "Internet bill", ["bills"]),
+      oneOff(14, "transfer", "checking", 245, "Auto loan payment", ["loans", "transfer"], "loan"),
       {
         key: "salary",
         type: "credit",
@@ -126,7 +139,7 @@ export function financeSample(today: Date): FinanceSample {
       { scope: "_overall", percent: 0.15 },
       { scope: "spending", cents: 7500 },
     ],
-    weeklyLimitsFrom: day(-28),
+    weeklyLimitsFrom: format(addDays(today, -28), "yyyy-MM-dd"),
     goals: [
       // On the account the salary lands in, so the sample goal has a date to show
       { name: "Emergency fund", account: "checking", targetDollars: 10000, targetDate: format(addMonths(today, 12), "yyyy-MM-dd") },
