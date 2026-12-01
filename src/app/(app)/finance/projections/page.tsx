@@ -701,7 +701,7 @@ export default function ProjectionsPage() {
                   </Badge>
                 )}
               </TabsTrigger>
-              <TabsTrigger value="sandbox" className="flex-none">
+              <TabsTrigger value="sandbox" className="ml-auto flex-none">
                 <FlaskConical className="h-4 w-4" />
                 Sandbox
                 {sandboxChanges > 0 && (
