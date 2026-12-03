@@ -1,5 +1,5 @@
 // The catch-up step the Finance reads run before they answer: apply transactions whose day has
-// arrived, then post due payment-plan payments. Same order on every route that does it, so a
+// arrived, post due recurring items, then post due payment-plan payments. Same order on every route that does it, so a
 // charge dated on or before a due date counts toward what is owed whichever route runs first.
 // Pure: no framework, browser or server imports (browser-reachable).
 
@@ -7,6 +7,7 @@ import type { Store } from "@/lib/data/store";
 import { firstFutureInstant } from "@/lib/finance/dates";
 import { accounts, isDebtType, shapeAccount, shapeTransaction, transactions, type TransactionDoc } from "./docs";
 import { postDuePayments } from "./post-payments";
+import { postDueRecurring } from "./post-recurring";
 
 /** One pending transaction's effect on its account balances. */
 async function applyBalance(store: Store, tx: TransactionDoc): Promise<void> {
@@ -61,11 +62,12 @@ export async function applyPendingTransactions(store: Store, now: Date): Promise
 }
 
 /**
- * Bring stored balances up to today: apply pending transactions, then post due plan payments,
- * so a charge dated today or earlier counts toward what is owed. Writes made here are not the
+ * Bring stored balances up to today: apply pending transactions, post due recurring items, then
+ * post due plan payments, so a charge dated today or earlier counts toward what is owed. Writes made here are not the
  * request's own: a route may still answer 4xx after them.
  */
 export async function catchUp(store: Store, now: Date): Promise<void> {
   await applyPendingTransactions(store, now);
+  await postDueRecurring(store, now);
   await postDuePayments(store, now);
 }

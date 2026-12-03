@@ -97,10 +97,10 @@ interface GoalStatus {
   month counts as paid off on its payment day)
 - No reached date is stored. `reached` reflects today's balance; a goal that dips below its target
   again goes back to showing a projected date
-- The current balance is the stored account balance after catch-up. As everywhere in Finance,
-  ordinary recurring transactions are projected forward but do not change the stored balance when
-  their day passes (only payment-plan payments are posted), so progress moves when the account
-  balance is updated
+- The current balance is the stored account balance after catch-up. Since 2026-12-01 catch-up
+  posts every recurring transaction to the stored balance on its day (`post-recurring.ts`), as it
+  already did for payment-plan payments, so progress moves as recurring transfers arrive as well
+  as when the account balance is updated
 
 ### API
 

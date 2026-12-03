@@ -88,18 +88,21 @@ async function project(store: Store, now: Date, params: ProjectionParams, sandbo
     // engine also needs the transactions between today and the window start
     const todayStr = localDateStr(now);
     const queryStart = startDate > todayStr ? todayStr : startDate;
+    // A window ending in the past is worked back from today's balances, so the engine also
+    // needs everything applied between the window's end and today
+    const queryEnd = endDate < todayStr ? todayStr : endDate;
 
     const dateFilter = {
       $or: [
         // One-time transactions in range
         {
           isRecurring: { $ne: true },
-          date: { $gte: filterDate(queryStart), $lte: filterDate(endDate) },
+          date: { $gte: filterDate(queryStart), $lte: filterDate(queryEnd) },
         },
         // Recurring transactions that overlap with range
         {
           isRecurring: true,
-          "recurrenceRule.startDate": { $lte: filterDate(endDate) },
+          "recurrenceRule.startDate": { $lte: filterDate(queryEnd) },
           $or: [
             { "recurrenceRule.endDate": null },
             { "recurrenceRule.endDate": { $exists: false } },
@@ -242,10 +245,13 @@ export const getSummary: Handler = ({ store, query: params, now }) =>
     // engine also needs the transactions between today and the period start
     const todayStr = localDateStr(now);
     const queryStart = range.startStr > todayStr ? todayStr : range.startStr;
+    // A period ending in the past is worked back from today's balances, so the engine also
+    // needs everything applied between the period's end and today
+    const queryEnd = range.endStr < todayStr ? todayStr : range.endStr;
 
     // Stored dates are UTC midnight, so query with UTC-midnight bounds (inclusive)
     const startDate = filterDate(queryStart);
-    const endDate = filterDate(range.endStr);
+    const endDate = filterDate(queryEnd);
 
     const dateFilter = {
       $or: [

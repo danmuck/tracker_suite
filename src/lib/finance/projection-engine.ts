@@ -51,6 +51,12 @@ export interface EngineTransaction {
     daysOfMonth?: number[];
   };
   amountSchedule?: AmountStep[];
+  /**
+   * Recurring only: the last day whose occurrences were posted to the stored balances
+   * (post-recurring.ts, post-payments.ts). Absent on what-if entries, which count every
+   * occurrence dated today or earlier as posted.
+   */
+  postedThrough?: Date | string | null;
   categoryTags: string[];
   balanceApplied: boolean;
   /** Breaks same-day ties between entries of one kind (oldest first); absent sorts last */
@@ -125,8 +131,13 @@ function runProjection(input: ProjectionInput, carry?: Carry): ProjectionResult 
   const oneTimeTransactions = transactions.filter((t) => !t.isRecurring);
   const recurringTransactions = transactions.filter((t) => t.isRecurring && t.recurrenceRule);
 
+  // Stored balances are today's, so a window that ends before today is worked back through
+  // everything applied since: entries after the window and up to today are collected too.
+  // They only take part in the rewind below; they are never shown or totalled.
+  const horizonStr = endStr < todayStr ? todayStr : endStr;
+
   // Expand recurrences into projected transactions
-  const allProjected: ProjectedTransaction[] = [];
+  const collected: ProjectedTransaction[] = [];
   // Each entry's same-day order key: its source transaction's kind and account, createdAt and _id.
   // `date` is the day the entry falls on (an occurrence's day, not its rule's stored start)
   const orderKey = new WeakMap<ProjectedTransaction, OrderedTransaction>();
@@ -142,7 +153,7 @@ function runProjection(input: ProjectionInput, carry?: Carry): ProjectionResult 
   // Add one-time transactions
   for (const t of oneTimeTransactions) {
     const dateStr = toUTCDateStr(t.date);
-    if (dateStr >= startStr && dateStr <= endStr) {
+    if (dateStr >= startStr && dateStr <= horizonStr) {
       const entry: ProjectedTransaction = {
         date: dateStr,
         amount: t.amount,
@@ -156,7 +167,7 @@ function runProjection(input: ProjectionInput, carry?: Carry): ProjectionResult 
         sourceTransactionId: t._id.toString(),
       };
       orderKey.set(entry, keyOf(t, dateStr));
-      allProjected.push(entry);
+      collected.push(entry);
     }
   }
 
@@ -174,12 +185,15 @@ function runProjection(input: ProjectionInput, carry?: Carry): ProjectionResult 
         daysOfMonth: rule.daysOfMonth,
       },
       start,
-      end
+      fromDateStr(horizonStr)
     );
 
+    // An occurrence is in the stored balances once it has been posted. A stored transaction says
+    // how far that is; one without the marker (a what-if entry) counts everything up to today
+    const postedThrough = t.postedThrough ? toUTCDateStr(t.postedThrough) : todayStr;
     for (const d of dates) {
       const dateStr = toUTCDateStr(d);
-      const isPast = dateStr <= todayStr;
+      const posted = dateStr <= postedThrough;
       const entry: ProjectedTransaction = {
         date: dateStr,
         amount: amountOn(t.amount, t.amountSchedule, dateStr),
@@ -188,17 +202,18 @@ function runProjection(input: ProjectionInput, carry?: Carry): ProjectionResult 
         toAccountId: t.toAccountId?.toString(),
         type: t.type,
         categoryTags: t.categoryTags,
-        isProjected: !isPast,
+        isProjected: !posted,
         isRecurring: true,
-        // Past occurrences are already in stored balances: payment plans post them,
-        // and other recurring items are kept current by the user
-        balanceApplied: isPast,
+        // Posted occurrences are already in stored balances
+        balanceApplied: posted,
         sourceTransactionId: t._id.toString(),
       };
       orderKey.set(entry, keyOf(t, dateStr));
-      allProjected.push(entry);
+      collected.push(entry);
     }
   }
+
+  const allProjected = collected.filter((t) => t.date <= endStr);
 
   // Filter by account if needed — include transfers where account is source OR destination. Only a
   // transfer has a destination: a debit or credit still holding an old toAccountId is not counted there
@@ -232,18 +247,11 @@ function runProjection(input: ProjectionInput, carry?: Carry): ProjectionResult 
   }
 
   // Calculate starting balances by rewinding from current DB balances.
-  // Only rewind transactions that actually affected DB balances (balanceApplied === true).
-  // Future non-recurring transactions have balanceApplied = false and don't need rewinding.
-  // Recurring transactions don't update DB balances, so we only rewind their past occurrences.
+  // Only rewind what actually affected DB balances (balanceApplied === true): applied one-time
+  // transactions and posted recurring occurrences, from the window start through today.
   const startBalances: Record<string, number> = { ...currentBalances };
 
-  const txToRewind = allProjected.filter((t) => {
-    if (t.date < startStr) return false;
-    // One-time transactions: only rewind if balance was actually applied to DB
-    if (!t.isProjected) return t.balanceApplied === true;
-    // Projected (recurring future): only rewind past/today occurrences
-    return t.date <= todayStr;
-  });
+  const txToRewind = collected.filter((t) => t.balanceApplied === true);
 
   for (const t of txToRewind) {
     if (t.type === "transfer" && t.toAccountId) {
