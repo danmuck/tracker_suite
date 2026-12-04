@@ -88,7 +88,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <SiteHeader />
       <div className="flex min-h-0 flex-1">
         <AppSidebar />
-        <div className="flex min-w-0 flex-1 flex-col">{children}</div>
+        {/* data-slot: the desktop app paints this column translucent (globals.css) */}
+        <div data-slot="app-content" className="flex min-w-0 flex-1 flex-col">{children}</div>
       </div>
     </SidebarProvider>
   );

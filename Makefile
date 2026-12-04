@@ -15,7 +15,7 @@ TASKS := .bin/tasks
 ASKING := menu dev admin reset-password claim claim-apply backup restore
 
 .DEFAULT_GOAL := help
-.PHONY: help $(ASKING) tasks-build tasks-test scratch isolation flows-reset flows-server flows-check
+.PHONY: help $(ASKING) tasks-build tasks-test scratch isolation flows-reset flows-server flows-check desktop desktop-app
 
 help:
 	@echo "Each of these asks for what it needs (database, email, file):"
@@ -42,6 +42,10 @@ help:
 	@echo "  make flows-server       run the app on http://localhost:3034 for the flow checks"
 	@echo "  make flows-check        run the sign-in and recovery checks against that server"
 	@echo "  make tasks-test         run the tests of the program behind the asking commands"
+	@echo ""
+	@echo "Desktop app (macOS; its database is named in its own settings file, see README):"
+	@echo "  make desktop            build the app's server and open the app from this checkout"
+	@echo "  make desktop-app        build Tracker Suite.app into build/desktop/"
 
 # The program that asks. Needs Go; rebuilt when its source changes.
 $(TASKS): $(wildcard tools/tasks/*.go) tools/tasks/go.mod tools/tasks/go.sum
@@ -54,6 +58,13 @@ tasks-test:
 
 $(ASKING): $(TASKS)
 	@$(TASKS) $@
+
+desktop:
+	npm run desktop:build
+	npm run desktop
+
+desktop-app:
+	npm run desktop:package
 
 scratch:
 	MONGODB_URI=$(MONGO)/tracker_scratch NEXT_DIST_DIR=.next-scratch npx next dev -p 3031

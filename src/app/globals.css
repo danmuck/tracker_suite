@@ -157,3 +157,18 @@
     }
   }
 }
+
+/* The desktop app (desktop/preload.cjs sets data-desktop on <html>). Its window shows a blur of
+   whatever is behind it, so the page lets that through: the document itself is clear, the page
+   column is mostly solid so text stays readable, and the sidebar is the most see-through.
+   Nothing here applies in a browser. */
+html[data-desktop],
+html[data-desktop] body {
+  background-color: transparent;
+}
+html[data-desktop] [data-slot="app-content"] {
+  background-color: color-mix(in oklab, var(--background) 78%, transparent);
+}
+html[data-desktop] [data-slot="sidebar-inner"] {
+  background-color: color-mix(in oklab, var(--sidebar) 40%, transparent);
+}

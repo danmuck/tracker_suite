@@ -1,0 +1,7 @@
+{
+  "name": "tracker-suite-desktop",
+  "productName": "Tracker Suite",
+  "version": "0.1.0",
+  "private": true,
+  "main": "main.mjs"
+}

@@ -92,6 +92,17 @@ AUTH_TRUSTED_PROXY_HEADER=x-test-forwarded-for MONGODB_URI=mongodb://localhost:2
 $RUN scripts/auth-flows/run.ts check --base http://localhost:3034
 ```
 
+## Desktop app (trial, macOS)
+
+`desktop/` is an Electron shell that starts its own copy of the server on this Mac and shows it in a translucent window. It is the full server app, not the demo: it needs MongoDB on this machine and an account (see Accounts).
+
+- `make desktop` builds the server (`.next-desktop/standalone`) and opens the app from this checkout.
+- `make desktop-app` builds `build/desktop/Tracker Suite-darwin-<arch>/Tracker Suite.app`. It is unsigned, for this Mac only.
+
+**Settings.** An app opened from Finder gets no `.env` files, so its settings are a JSON file: `~/Library/Application Support/Tracker Suite/config.json` (menu: Tracker Suite > Open Settings File). It is written on first run pointing at an empty `tracker_desktop` database; change the name at the end of `MONGODB_URI` to the database that holds your data and reopen the app. `TZ`, `AUTH_*` and `EDGECTL_*` values go in the same file, as text in quotes. The server's output is in `server.log` beside it.
+
+**How it runs.** The server listens on `127.0.0.1:3040` only, and stops when the app quits. The window has its own cookie jar, so signing in here does not touch a browser's session. The translucent backgrounds are in `src/app/globals.css` under `html[data-desktop]`, an attribute only the app's preload script sets, so the web version is unchanged.
+
 ## Backups
 
 ```bash

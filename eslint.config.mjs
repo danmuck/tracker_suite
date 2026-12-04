@@ -95,6 +95,11 @@ const eslintConfig = defineConfig([
   browserBoundary,
   ...moduleBoundaries,
   ...moduleBrowserBoundaries,
+  {
+    // Electron loads a sandboxed preload script as CommonJS only, so it has to use require()
+    files: ["desktop/**/*.cjs"],
+    rules: { "@typescript-eslint/no-require-imports": "off" },
+  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:
