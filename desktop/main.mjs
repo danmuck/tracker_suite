@@ -48,7 +48,10 @@ async function startServer(env) {
   }
 
   fs.mkdirSync(path.dirname(logFile), { recursive: true });
-  const log = fs.createWriteStream(logFile, { flags: "w" });
+  // Server output can include connection details, so only this user may read the log.
+  // The mode applies only when the file is created, so an older log is removed first.
+  fs.rmSync(logFile, { force: true });
+  const log = fs.createWriteStream(logFile, { flags: "w", mode: 0o600 });
   server = utilityProcess.fork(entry, [], {
     cwd: serverDir,
     stdio: "pipe",
