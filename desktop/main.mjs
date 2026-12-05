@@ -50,8 +50,12 @@ async function startServer(env) {
   fs.mkdirSync(path.dirname(logFile), { recursive: true });
   // Server output can include connection details, so only this user may read the log.
   // The mode applies only when the file is created, so an older log is removed first.
+  // O_EXCL and O_NOFOLLOW: fail rather than write through a file or link put there in between.
   fs.rmSync(logFile, { force: true });
-  const log = fs.createWriteStream(logFile, { flags: "w", mode: 0o600 });
+  const { O_WRONLY, O_CREAT, O_EXCL, O_NOFOLLOW } = fs.constants;
+  const log = fs.createWriteStream(logFile, {
+    fd: fs.openSync(logFile, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600),
+  });
   server = utilityProcess.fork(entry, [], {
     cwd: serverDir,
     stdio: "pipe",
