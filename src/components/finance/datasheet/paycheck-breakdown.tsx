@@ -2,6 +2,7 @@
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { InfoTip } from "@/components/finance/info-tip";
 import { formatCurrency } from "@/lib/finance/formatters";
 import { cn } from "@/lib/utils";
 import type { PaycheckBreakdown as Breakdown, PaycheckLines } from "@/lib/finance/tax-calculator";
@@ -19,7 +20,9 @@ const LINES: { key: keyof PaycheckLines; label: string }[] = [
 ];
 
 export function PaycheckBreakdown({ breakdown, asOf }: { breakdown: Breakdown; asOf: string }) {
-  const { annual, perPeriod } = breakdown;
+  const { annual, perPeriod, periodsPerYear } = breakdown;
+  // Weekly and biweekly pay does not land in whole months, so a month is a twelfth of the year, not what any one month pays
+  const monthlyIsAverage = periodsPerYear % 12 !== 0;
   const cols = [
     (k: keyof PaycheckLines) => perPeriod[k],
     (k: keyof PaycheckLines) => Math.round(annual[k] / 12),
@@ -51,7 +54,20 @@ export function PaycheckBreakdown({ breakdown, asOf }: { breakdown: Breakdown; a
             <TableRow>
               <TableHead />
               <TableHead className="text-right">Per paycheck</TableHead>
-              <TableHead className="text-right">Monthly</TableHead>
+              <TableHead className="text-right">
+                {monthlyIsAverage ? (
+                  <span className="inline-flex items-center justify-end gap-1.5">
+                    Monthly avg.
+                    <InfoTip label="Monthly average">
+                      The annual figure divided by 12. With {periodsPerYear} paychecks a year, most months bring{" "}
+                      {Math.floor(periodsPerYear / 12)} and some bring {Math.floor(periodsPerYear / 12) + 1}, so no single month
+                      pays exactly this.
+                    </InfoTip>
+                  </span>
+                ) : (
+                  "Monthly"
+                )}
+              </TableHead>
               <TableHead className="text-right">Annual</TableHead>
             </TableRow>
           </TableHeader>
