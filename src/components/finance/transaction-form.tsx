@@ -92,7 +92,18 @@ export function TransactionForm({
       a._id === defaultValues?.accountId ||
       a._id === defaultValues?.toAccountId
   );
+  // A transfer moves money out of an account that holds some; a loan has none to send.
+  // One an existing transfer already draws from stays listed so the form can still show it.
+  const canSend = (a: (typeof accounts)[number]) => a.type !== "debt" || a._id === defaultValues?.accountId;
+  const fromAccounts = type === "transfer" ? accounts.filter(canSend) : accounts;
   const { categories } = useCategories();
+
+  function changeType(next: "credit" | "debit" | "transfer") {
+    setType(next);
+    // A loan picked for a purchase or payment cannot be what a transfer is sent from
+    const picked = accounts.find((a) => a._id === accountId);
+    if (next === "transfer" && picked && !canSend(picked)) setAccountId("");
+  }
 
   function toggleCategory(name: string) {
     setCategoryTags((prev) =>
@@ -237,7 +248,7 @@ export function TransactionForm({
             <SelectValue placeholder="Select account" />
           </SelectTrigger>
           <SelectContent>
-            {accounts.map((a) => (
+            {fromAccounts.map((a) => (
               <SelectItem key={a._id} value={a._id}>
                 {a.name}
               </SelectItem>
@@ -274,7 +285,7 @@ export function TransactionForm({
 
       <div className="space-y-1">
         <Label>Type</Label>
-        <Tabs value={type} onValueChange={(v) => setType(v as "credit" | "debit" | "transfer")}>
+        <Tabs value={type} onValueChange={(v) => changeType(v as "credit" | "debit" | "transfer")}>
           <TabsList className="w-full">
             <TabsTrigger value="credit" className="flex-1">
               Income
