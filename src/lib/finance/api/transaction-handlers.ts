@@ -6,16 +6,15 @@
 // Pure: no framework, browser or server imports (browser-reachable).
 
 import { fail, isId, notFound, ok, type ApiResult, type Handler } from "@/lib/data/api";
-import type { Collection } from "@/lib/data/store";
 import { filterDate, isFutureDated, toIso } from "@/lib/finance/dates";
 import { transactionSchema, type TransactionInput } from "@/lib/finance/validators";
+import { applyChanges, findAccount, reversalOf, type BalanceChange } from "./balance-changes";
 import {
   accounts,
   assertId,
   buildRule,
   isDebtType,
   requiredText,
-  shapeAccount,
   shapeTransaction,
   transactions,
   type AccountDoc,
@@ -33,12 +32,6 @@ const MAX_LIMIT = 500;
  */
 const SORT_FIELDS: readonly string[] = ["date", "amount", "createdAt"];
 
-
-/** `Account.findById` as a hydrated document: shaped, or null. */
-async function findAccount(acc: Collection<AccountDoc>, id: string): Promise<AccountDoc | null> {
-  const raw = await acc.findById(id);
-  return raw ? shapeAccount(raw) : null;
-}
 
 /** `transactionSchema.parse`; a ZodError is the routes' 400 with the error as JSON in `details`. */
 function parseTransaction(body: unknown): { data: TransactionInput } | { result: ApiResult } {
@@ -75,48 +68,6 @@ function transactionFields(v: TransactionInput, amount: number, balanceApplied: 
   if (v.notes !== undefined) doc.notes = v.notes.trim();
   if (v.recurrenceRule !== undefined) doc.recurrenceRule = buildRule(v.recurrenceRule);
   return doc;
-}
-
-/** A balance change to one account. */
-interface BalanceChange {
-  accountId: string;
-  delta: number;
-}
-
-/**
- * The balance changes that undo an applied transaction (PUT and DELETE share them): the opposite
- * signs of the apply paths. Reads only; `applyChanges` writes them.
- */
-async function reversalOf(acc: Collection<AccountDoc>, existing: TransactionDoc): Promise<BalanceChange[]> {
-  if (existing.type === "transfer" && existing.toAccountId) {
-    if (existing.amount <= 0) return [];
-    const oldSource = await findAccount(acc, existing.accountId); // T10 / T21
-    const oldDest = await findAccount(acc, existing.toAccountId); // T11 / T22
-    const oldIsDebtSource = isDebtType(oldSource?.type);
-    const oldIsDebtDest = isDebtType(oldDest?.type);
-    return [
-      { accountId: existing.accountId, delta: oldIsDebtSource ? -existing.amount : existing.amount },
-      { accountId: existing.toAccountId, delta: oldIsDebtDest ? existing.amount : -existing.amount },
-    ];
-  }
-  const oldAcct = await findAccount(acc, existing.accountId); // T13 / T24
-  const oldIsDebt = isDebtType(oldAcct?.type);
-  let reversal: number;
-  if (oldIsDebt) {
-    reversal = existing.type === "credit" ? existing.amount : -existing.amount;
-  } else {
-    reversal = existing.type === "credit" ? -existing.amount : existing.amount;
-  }
-  return [{ accountId: existing.accountId, delta: reversal }];
-}
-
-/** Writes balance changes: one change as a single update, two as one batch (T12 / T23, T14 / T25). */
-async function applyChanges(acc: Collection<AccountDoc>, changes: BalanceChange[]): Promise<void> {
-  if (changes.length === 1) {
-    await acc.updateById(changes[0].accountId, { $inc: { balance: changes[0].delta } });
-  } else if (changes.length > 1) {
-    await acc.batchUpdate(changes.map((c) => ({ filter: { _id: c.accountId }, update: { $inc: { balance: c.delta } } })));
-  }
 }
 
 /** `account` with `changes` to it applied in memory (the balance it has once they are written). */

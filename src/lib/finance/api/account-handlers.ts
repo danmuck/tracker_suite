@@ -4,10 +4,23 @@
 
 import { fail, invalid, isId, notFound, ok, type Handler } from "@/lib/data/api";
 import { planFieldsToDb } from "@/lib/finance/account-plan-fields";
-import { todayStoredDate } from "@/lib/finance/dates";
+import { isFutureDated, localDateStr, toDateStr, todayStoredDate } from "@/lib/finance/dates";
 import { accountArchiveSchema, accountSchema } from "@/lib/finance/validators";
 import { goalKind } from "@/lib/finance/goals";
-import { accounts, assertId, goals, requiredText, shapeAccount, transactions, type AccountDoc } from "./docs";
+import type { Store } from "@/lib/data/store";
+import type { AccountDeletePreview } from "@/types/finance/account";
+import { applyChanges, transferReversal } from "./balance-changes";
+import {
+  accounts,
+  assertId,
+  goals,
+  requiredText,
+  shapeAccount,
+  shapeTransaction,
+  transactions,
+  type AccountDoc,
+  type TransactionDoc,
+} from "./docs";
 import { catchUp } from "./catch-up";
 import { clearAccountLinks, clearTransactionLinks } from "./links";
 import { recordSnapshot } from "./snapshots";
@@ -169,24 +182,100 @@ export const archiveAccount: Handler = async ({ store, params, body }) => {
 };
 
 /**
- * DELETE /api/accounts/:accountId — the account and every transaction on either side of it, then
- * every link to them on the documents that survive (bug 7).
+ * The transactions deleted with an account. Only a transfer is on the destination side: a debit or
+ * credit with a stale toAccountId (bug 2) belongs to its own account and stays.
  */
-export const deleteAccount: Handler = async ({ store, params }) => {
+async function ownedTransactions(store: Store, accountId: string): Promise<TransactionDoc[]> {
+  const owned = { $or: [{ accountId }, { toAccountId: accountId, type: "transfer" }] };
+  return (await transactions(store).find(owned, { sort: { date: 1 } })).map(shapeTransaction);
+}
+
+/**
+ * What undoing `owned` does to the accounts that survive the delete, one entry per account whose
+ * balance changes. Only one-time transfers already applied to balances: a recurring one's past
+ * payments are not stored as amounts (they may have been capped), so they cannot be undone.
+ */
+async function survivorChanges(
+  store: Store,
+  accountId: string,
+  owned: TransactionDoc[],
+): Promise<{ account: AccountDoc; delta: number }[]> {
+  const byId = new Map((await accounts(store).find()).map((a) => [a._id, shapeAccount(a)]));
+  const deltas = new Map<string, number>();
+  for (const t of owned) {
+    if (t.type !== "transfer" || !t.toAccountId || t.isRecurring || !t.balanceApplied) continue;
+    const undo = transferReversal(
+      { accountId: t.accountId, toAccountId: t.toAccountId, amount: t.amount },
+      byId.get(t.accountId)?.type,
+      byId.get(t.toAccountId)?.type,
+    );
+    for (const c of undo) {
+      if (c.accountId !== accountId) deltas.set(c.accountId, (deltas.get(c.accountId) ?? 0) + c.delta);
+    }
+  }
+  return [...deltas].flatMap(([id, delta]) => {
+    const account = byId.get(id);
+    return account && delta !== 0 ? [{ account, delta }] : [];
+  });
+}
+
+/** Still to come: a recurring transaction that has not ended, or a one-time one dated after today. */
+function isActive(t: TransactionDoc, now: Date): boolean {
+  if (!t.isRecurring) return isFutureDated(t.date, now);
+  const end = t.recurrenceRule?.endDate;
+  return !end || toDateStr(end) >= localDateStr(now);
+}
+
+/** GET /api/accounts/:accountId/delete-preview — what deleting the account would do. Writes nothing. */
+export const previewAccountDelete: Handler = async ({ store, params, now }) => {
   if (!isId(params.accountId)) return notFound(ACCOUNT);
   const accountId = params.accountId;
+  const raw = await accounts(store).findById(accountId);
+  if (!raw) return notFound(ACCOUNT);
+  if (shapeAccount(raw).isCash) return fail(403, "The Cash account cannot be deleted");
+
+  const owned = await ownedTransactions(store, accountId);
+  const active = owned.filter((t) => isActive(t, now));
+  const changes = await survivorChanges(store, accountId, owned);
+  const preview: AccountDeletePreview = {
+    active,
+    pastCount: owned.length - active.length,
+    balanceChanges: changes.map(({ account, delta }) => ({
+      accountId: account._id,
+      name: account.name,
+      currency: account.currency,
+      before: account.balance,
+      after: account.balance + delta,
+    })),
+    recurringKept: owned.some((t) => t.type === "transfer" && t.isRecurring && !!t.postedThrough),
+  };
+  return ok(preview);
+};
+
+/**
+ * DELETE /api/accounts/:accountId — the account and every transaction on either side of it, then
+ * every link to them on the documents that survive (bug 7). `?balances=reverse` first undoes the
+ * deleted one-time transfers on the other accounts; `keep` (the default) leaves their balances.
+ */
+export const deleteAccount: Handler = async ({ store, params, query }) => {
+  if (!isId(params.accountId)) return notFound(ACCOUNT);
+  const accountId = params.accountId;
+  const balances = query.get("balances") ?? "keep";
+  if (balances !== "keep" && balances !== "reverse") return fail(400, "Invalid balances");
   const acc = accounts(store);
   const raw = await acc.findById(accountId); // A18
   if (!raw) return notFound(ACCOUNT);
   if (shapeAccount(raw).isCash) return fail(403, "The Cash account cannot be deleted");
 
-  const txs = transactions(store);
-  // Only a transfer is on the destination side: a debit or credit with a stale toAccountId (bug 2)
-  // belongs to its own account and stays
-  const owned = { $or: [{ accountId }, { toAccountId: accountId, type: "transfer" }] };
-  const deletedIds = (await txs.find(owned)).map((t) => t._id);
+  const owned = await ownedTransactions(store, accountId);
+  if (balances === "reverse") {
+    const changes = await survivorChanges(store, accountId, owned);
+    await applyChanges(acc, changes.map(({ account, delta }) => ({ accountId: account._id, delta })));
+  }
+
+  const deletedIds = owned.map((t) => t._id);
   // Exactly the ones read: each has its links cleared below
-  if (deletedIds.length > 0) await txs.deleteMany({ _id: { $in: deletedIds } }); // A19
+  if (deletedIds.length > 0) await transactions(store).deleteMany({ _id: { $in: deletedIds } }); // A19
   await acc.deleteById(accountId); // A20
   await goals(store).deleteMany({ accountId });
 

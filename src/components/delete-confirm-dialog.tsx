@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 import {
   Dialog,
@@ -18,6 +18,9 @@ interface DeleteConfirmDialogProps {
   onConfirm: () => Promise<void>;
   title?: string;
   description?: string;
+  /** Details shown between the description and the buttons */
+  children?: ReactNode;
+  confirmDisabled?: boolean;
 }
 
 export function DeleteConfirmDialog({
@@ -26,6 +29,8 @@ export function DeleteConfirmDialog({
   onConfirm,
   title = "Delete item",
   description = "This action cannot be undone.",
+  children,
+  confirmDisabled = false,
 }: DeleteConfirmDialogProps) {
   const [loading, setLoading] = useState(false);
 
@@ -41,11 +46,12 @@ export function DeleteConfirmDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent className="max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
+        {children}
         <DialogFooter>
           <Button
             variant="outline"
@@ -57,7 +63,7 @@ export function DeleteConfirmDialog({
           <Button
             variant="destructive"
             onClick={handleConfirm}
-            disabled={loading}
+            disabled={loading || confirmDisabled}
           >
             {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             Delete

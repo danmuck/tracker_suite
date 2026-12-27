@@ -1,3 +1,5 @@
+import type { Transaction } from "@/types/finance/transaction";
+
 export type AccountType = "bank" | "credit_card" | "debt";
 
 export interface Account {
@@ -34,4 +36,19 @@ export interface AccountFormData {
   notes?: string;
   apr?: number | null; // percent in the form (6.5), null clears
   minimumPayment?: number | null; // dollars, null clears
+}
+
+/** What happens to the other accounts' balances when an account's transfers are deleted with it */
+export type DeleteBalances = "keep" | "reverse";
+
+/** What deleting an account would do */
+export interface AccountDeletePreview {
+  /** Recurring transactions that have not ended, and one-time ones dated after today */
+  active: Transaction[];
+  /** The other transactions deleted with the account */
+  pastCount: number;
+  /** Other accounts' balances (cents) now and after `reverse`; empty when both options do the same */
+  balanceChanges: { accountId: string; name: string; currency: string; before: number; after: number }[];
+  /** A recurring transfer may have posted payments, which `reverse` does not undo */
+  recurringKept: boolean;
 }

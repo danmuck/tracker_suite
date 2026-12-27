@@ -1,7 +1,7 @@
 "use client";
 
 import useSWR from "swr";
-import type { Account, AccountFormData } from "@/types/finance/account";
+import type { Account, AccountDeletePreview, AccountFormData, DeleteBalances } from "@/types/finance/account";
 import { dollarsToCents } from "@/lib/finance/formatters";
 import { fetcher, send } from "@/hooks/request";
 import { FINANCE_SWR } from "@/hooks/finance/swr-options";
@@ -41,6 +41,21 @@ export function useAccount(id: string) {
   };
 }
 
+/** What deleting the account would do; no request while `id` is null */
+export function useAccountDeletePreview(id: string | null) {
+  const { data, error, isValidating, mutate } = useSWR(
+    id ? `/api/accounts/${id}/delete-preview` : null,
+    fetcher,
+    FINANCE_SWR
+  );
+  return {
+    preview: data as AccountDeletePreview | undefined,
+    isValidating,
+    isError: !!error,
+    mutate,
+  };
+}
+
 export async function createAccount(data: AccountFormData) {
   return send("/api/accounts", "POST", {
     ...data,
@@ -57,8 +72,8 @@ export async function updateAccount(id: string, data: Partial<AccountFormData>) 
   });
 }
 
-export async function deleteAccount(id: string) {
-  return send(`/api/accounts/${id}`, "DELETE");
+export async function deleteAccount(id: string, balances: DeleteBalances = "keep") {
+  return send(`/api/accounts/${id}?balances=${balances}`, "DELETE");
 }
 
 export async function setAccountArchived(id: string, isArchived: boolean) {

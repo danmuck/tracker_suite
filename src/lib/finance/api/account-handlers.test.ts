@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { dispatch } from "@/lib/data/dispatch";
 import type { BaseDoc } from "@/lib/data/store";
+import type { AccountDeletePreview } from "@/types/finance/account";
 import { accounts, transactions, type AccountDoc } from "./docs";
 import { financeRoutes } from "./routes";
 import { interleavingStore, NOW, setup, withTimeZone } from "./test-helpers";
@@ -473,4 +474,80 @@ test("deleting an account deletes exactly the transactions it read, so one writt
   assert.equal(res.status, 200);
   assert.equal(await tx().findById(read._id), null);
   assert.ok(late && (await tx().findById(late)));
+});
+
+const oneTime = { amount: 100, date: "2026-11-01T00:00:00.000Z", description: "t", type: "debit" as const, isRecurring: false, categoryTags: [], balanceApplied: true };
+const monthly = (endDate: string | null) => ({ frequency: "monthly" as const, interval: 1, startDate: "2026-10-01T00:00:00.000Z", endDate, daysOfMonth: [] });
+const previewOf = async (id: string) => {
+  const res = await t.call("GET", `/api/accounts/${id}/delete-preview`);
+  assert.equal(res.status, 200);
+  return res.body as AccountDeletePreview;
+};
+
+/** Doomed with applied transfers both ways, plus a pending and a recurring one that reversing must skip. */
+async function transfersOnDoomed() {
+  const doomed = await acct({ name: "Doomed", type: "bank", balance: 100 });
+  const bank = await acct({ name: "Bank", type: "bank", balance: 100 });
+  const card = await acct({ name: "Card", type: "credit_card", balance: 50 });
+  const loan = await acct({ name: "Loan", type: "debt", balance: 500 });
+  const move = (accountId: string, toAccountId: string, amount: number, extra: object = {}) =>
+    tx().insert({ ...oneTime, type: "transfer", accountId, toAccountId, amount, ...extra });
+  await move(bank._id, doomed._id, 1000);
+  await move(bank._id, doomed._id, 500);
+  await move(doomed._id, bank._id, 200);
+  await move(doomed._id, card._id, 700);
+  await move(loan._id, doomed._id, 300);
+  await move(bank._id, card._id, 9999); // not Doomed's
+  await move(bank._id, doomed._id, 4000, { date: "2026-12-25T00:00:00.000Z", balanceApplied: false });
+  await move(doomed._id, card._id, 5000, { isRecurring: true, recurrenceRule: monthly(null), postedThrough: "2026-11-01T00:00:00.000Z" });
+  await tx().insert({ ...oneTime, accountId: doomed._id, amount: 800 });
+  return doomed;
+}
+
+test("delete preview names active transactions, counts the rest and writes nothing", async () => {
+  const a = await acct({ name: "A", type: "bank", balance: 0 });
+  const add = (description: string, extra: object) => tx().insert({ ...oneTime, accountId: a._id, description, ...extra });
+  await add("past", {});
+  await add("today", { date: "2026-11-17T00:00:00.000Z" });
+  await add("future", { date: "2026-11-18T00:00:00.000Z", balanceApplied: false });
+  await add("open", { isRecurring: true, recurrenceRule: monthly(null) });
+  await add("ends today", { isRecurring: true, recurrenceRule: monthly("2026-11-17T00:00:00.000Z") });
+  await add("ended", { isRecurring: true, recurrenceRule: monthly("2026-11-16T00:00:00.000Z") });
+  const before = [t.writes("accounts"), t.writes("transactions")];
+  const preview = await previewOf(a._id);
+  assert.deepEqual(preview.active.map((x) => x.description).sort(), ["ends today", "future", "open"]);
+  assert.deepEqual([preview.pastCount, preview.balanceChanges, preview.recurringKept], [3, [], false]);
+  assert.deepEqual([t.writes("accounts"), t.writes("transactions")], before);
+});
+
+test("deleting with balances=reverse undoes applied one-time transfers, as the preview says", async () => {
+  const doomed = await transfersOnDoomed();
+  const preview = await previewOf(doomed._id);
+  const after = Object.fromEntries(preview.balanceChanges.map((c) => [c.name, c.after]));
+  // Bank paid 1000 + 500 and got 200 back; Card's 700 payment is owed again; Loan's 300 draw is not
+  assert.deepEqual(after, { Bank: 11300, Card: 5700, Loan: 49700 });
+  assert.equal(preview.recurringKept, true);
+  assert.equal((await t.call("DELETE", `/api/accounts/${doomed._id}?balances=reverse`)).status, 200);
+  assert.deepEqual(await balances(), after);
+  assert.deepEqual((await tx().find()).map((x) => x.amount), [9999]);
+});
+
+test("deleting with balances=keep, or no choice, leaves other balances alone", async () => {
+  for (const qs of ["", "?balances=keep"]) {
+    t = setup();
+    const doomed = await transfersOnDoomed();
+    assert.equal((await t.call("DELETE", `/api/accounts/${doomed._id}${qs}`)).status, 200);
+    assert.deepEqual(await balances(), { Bank: 10000, Card: 5000, Loan: 50000 });
+    assert.equal(await tx().count(), 1);
+  }
+});
+
+test("an unknown balances choice deletes nothing; Cash and unknown accounts have no preview", async () => {
+  const doomed = await transfersOnDoomed();
+  const before = [t.writes("accounts"), t.writes("transactions")];
+  assert.deepEqual(await t.call("DELETE", `/api/accounts/${doomed._id}?balances=other`), { status: 400, body: { error: "Invalid balances" } });
+  assert.deepEqual([t.writes("accounts"), t.writes("transactions")], before);
+  const cash = (await accounts(t.store).findOne({ isCash: true }))!;
+  assert.equal((await t.call("GET", `/api/accounts/${cash._id}/delete-preview`)).status, 403);
+  assert.equal((await t.call("GET", `/api/accounts/${"b".repeat(24)}/delete-preview`)).status, 404);
 });

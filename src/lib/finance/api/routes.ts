@@ -9,6 +9,7 @@ import {
   deleteAccount,
   getAccount,
   listAccounts,
+  previewAccountDelete,
   updateAccount,
 } from "./account-handlers";
 import { listBudgets, setBudgetTarget } from "./budget-handlers";
@@ -59,6 +60,7 @@ export const financeRoutes: RouteDef[] = [
   { method: "PUT", path: "/api/accounts/:accountId", handler: withCash(updateAccount), failure: "Failed to update account" },
   { method: "PATCH", path: "/api/accounts/:accountId", handler: withCash(archiveAccount), failure: "Failed to update account" },
   { method: "DELETE", path: "/api/accounts/:accountId", handler: withCash(deleteAccount), failure: "Failed to delete account" },
+  { method: "GET", path: "/api/accounts/:accountId/delete-preview", handler: withCash(previewAccountDelete), failure: "Failed to check the account's transactions" },
   { method: "GET", path: "/api/accounts/:accountId/payment-plan", handler: withCash(getPlan), failure: "Failed to update payment plan" },
   { method: "POST", path: "/api/accounts/:accountId/payment-plan", handler: withCash(setupPlan), failure: "Failed to update payment plan" },
   { method: "PUT", path: "/api/accounts/:accountId/payment-plan", handler: withCash(updatePlan), failure: "Failed to update payment plan" },

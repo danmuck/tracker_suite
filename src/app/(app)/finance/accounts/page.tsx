@@ -29,14 +29,13 @@ import { cn } from "@/lib/utils";
 import { PageHeader } from "@/components/page-header";
 import { LoadingState } from "@/components/loading-state";
 import { EmptyState } from "@/components/empty-state";
-import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
+import { DeleteAccountDialog } from "@/components/finance/delete-account-dialog";
 import { AccountForm } from "@/components/finance/account-form";
 import { CurrencyDisplay } from "@/components/finance/currency-display";
 import {
   useAccounts,
   createAccount,
   updateAccount,
-  deleteAccount,
   setAccountArchived,
 } from "@/hooks/finance/use-accounts";
 import {
@@ -97,14 +96,6 @@ export default function AccountsPage() {
       toast.error(err instanceof Error ? err.message : "Failed to update account");
       throw err;
     }
-  }
-
-  async function handleDelete() {
-    if (!deleteTarget) return;
-    await deleteAccount(deleteTarget._id);
-    await mutate();
-    setDeleteTarget(null);
-    toast.success("Account deleted");
   }
 
   async function handleArchive() {
@@ -475,12 +466,12 @@ export default function AccountsPage() {
       </Dialog>
 
       {/* Delete dialog */}
-      <DeleteConfirmDialog
-        open={!!deleteTarget}
-        onOpenChange={(o) => !o && setDeleteTarget(null)}
-        onConfirm={handleDelete}
-        title="Delete account"
-        description={`Are you sure you want to delete "${deleteTarget?.name}"? All associated transactions will also be deleted.`}
+      <DeleteAccountDialog
+        key={deleteTarget?._id ?? "closed"}
+        account={deleteTarget}
+        accounts={accounts}
+        onClose={() => setDeleteTarget(null)}
+        onDeleted={mutate}
       />
     </div>
   );
