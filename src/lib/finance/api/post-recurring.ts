@@ -62,7 +62,10 @@ export async function postDueRecurring(store: Store, now: Date): Promise<void> {
   const today = localDateStr(now);
 
   const byId = new Map((await acc.find()).map((a) => [a._id, shapeAccount(a)]));
-  const planIds = new Set([...byId.values()].map((a) => a.paymentTransactionId).filter(Boolean));
+  // A plan's transfer pays the account that links it. One edited to pay another account is no longer
+  // that plan's payment: post-payments.ts skips it, so it is posted here
+  const isPlanPayment = (tx: TransactionDoc) =>
+    tx.type === "transfer" && !!tx.toAccountId && byId.get(tx.toAccountId)?.paymentTransactionId === tx._id;
   const isDebt = (id: string | undefined) => isDebtType(id ? byId.get(id)?.type : undefined);
   const rank = (t: TransactionDoc) =>
     dayRank({ type: t.type, onDebtAccount: isDebt(t.accountId), toDebtAccount: isDebt(t.toAccountId) });
@@ -70,8 +73,9 @@ export async function postDueRecurring(store: Store, now: Date): Promise<void> {
   // Income, then transfers and charges, then payments: a payment is capped by what the earlier
   // ones leave owed. Oldest first within a kind.
   const recurring = (await txs.find({ isRecurring: true }))
-    .filter((raw) => !planIds.has(raw._id) && raw.recurrenceRule)
+    .filter((raw) => raw.recurrenceRule)
     .map((raw) => ({ raw, tx: shapeTransaction(raw) }))
+    .filter(({ tx }) => !isPlanPayment(tx))
     .sort((a, b) => rank(a.tx) - rank(b.tx) || (a.tx.createdAt ?? "").localeCompare(b.tx.createdAt ?? "") || a.tx._id.localeCompare(b.tx._id));
 
   for (const { raw, tx } of recurring) {

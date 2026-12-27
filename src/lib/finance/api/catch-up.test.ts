@@ -70,3 +70,14 @@ test("sequential catch-ups from different routes: the first applies and posts, t
   assert.deepEqual({ accounts: t.writes("accounts"), transactions: t.writes("transactions") }, before);
   assert.deepEqual(await balances(), { Bank: 97000, Card: 0 });
 });
+
+test("a plan payment edited to pay another card still posts, once, to the card it pays", async () => {
+  const { pay } = await cardWithPendingCharge();
+  const other = (await t.call("POST", "/api/accounts", { name: "Other", type: "credit_card", balance: 200 })).body as AccountDoc;
+  // Still linked as Card's plan, but it now pays Other; the 15 Oct payment was the last one posted
+  await tx().updateById(pay._id, { $set: { toAccountId: other._id, postedThrough: "2026-10-15T00:00:00.000Z" } });
+  await t.call("GET", "/api/accounts");
+  await t.call("GET", "/api/accounts");
+  assert.deepEqual(await balances(), { Bank: 95000, Card: 3000, Other: 15000 });
+  assert.equal((await tx().findById(pay._id))!.postedThrough, "2026-11-15T00:00:00.000Z");
+});

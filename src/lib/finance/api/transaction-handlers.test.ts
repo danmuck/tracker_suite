@@ -269,6 +269,34 @@ test("an edited transfer is capped against the balances after its old effect is 
   assert.deepEqual(await balances(), { Bank: 80000, Card: 0, Loan: 30000 });
 });
 
+test("a future payment keeps the amount asked for and is capped at what is owed on its day", async () => {
+  const pay = { type: "transfer", toAccountId: card._id, date: "2026-11-30" };
+  const payment = await post({ ...pay, amount: 250 }); // 200 is owed today
+  assert.deepEqual([payment.amount, payment.balanceApplied], [25000, false]);
+  const edited = await t.call("PUT", `/api/transactions/${payment._id}`, body({ ...pay, amount: 260 }));
+  assert.equal((edited.body as TransactionDoc).amount, 26000);
+  // A weekly 20 charge posts on 20 and 27 Nov, before the payment, so 240 is owed on its day
+  await post({ accountId: card._id, amount: 20, date: "2026-11-20", isRecurring: true, recurrenceRule: { frequency: "weekly", startDate: "2026-11-20", dayOfWeek: 5 } });
+  await t.call("GET", "/api/accounts"); // marks the charge as posted through today
+  t.setNow(new Date("2026-11-30T15:00:00.000Z"));
+  await t.call("GET", "/api/accounts");
+  assert.deepEqual(await balances(), { Bank: 76000, Card: 0, Loan: 30000 });
+  const applied = (await tx().findById(payment._id))!;
+  assert.deepEqual([applied.amount, applied.balanceApplied], [24000, true]);
+  // Deleting it gives back exactly what was paid
+  await t.call("DELETE", `/api/transactions/${payment._id}`);
+  assert.deepEqual(await balances(), { Bank: 100000, Card: 24000, Loan: 30000 });
+});
+
+test("a future payment within what is owed on its day is paid in full", async () => {
+  const payment = await post({ type: "transfer", toAccountId: card._id, date: "2026-11-30", amount: 210 });
+  await post({ accountId: card._id, amount: 50, date: "2026-11-25" });
+  t.setNow(new Date("2026-11-30T15:00:00.000Z"));
+  await t.call("GET", "/api/accounts");
+  assert.deepEqual(await balances(), { Bank: 79000, Card: 4000, Loan: 30000 });
+  assert.equal((await tx().findById(payment._id))!.amount, 21000);
+});
+
 test("a legacy transaction without balanceApplied is treated as applied", async () => {
   const old = await tx().insert({ amount: 1000, date: "2026-10-01T00:00:00.000Z", description: "old", accountId: bank._id, type: "debit" } as never);
   await t.call("DELETE", `/api/transactions/${old._id}`);

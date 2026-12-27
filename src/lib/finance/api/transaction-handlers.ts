@@ -144,6 +144,7 @@ export const createTransaction: Handler = async ({ store, body, now }) => {
   const acc = accounts(store);
   const amountInCents = Math.round(validated.amount * 100);
 
+  const isFuture = isFutureDated(validated.date, now);
   let finalAmountInCents = amountInCents;
   let sourceAccount: AccountDoc | null = null;
   let destAccount: AccountDoc | null = null;
@@ -168,8 +169,9 @@ export const createTransaction: Handler = async ({ store, body, now }) => {
         }
       }
 
-      // Debt cap: a credit card or debt destination is capped at what is still owed
-      if (destAccount.type === "credit_card" || destAccount.type === "debt") {
+      // Debt cap: a credit card or debt destination is capped at what is still owed. A future
+      // payment keeps its amount: what is owed can change before its day, when catchUp caps it
+      if (!isFuture && (destAccount.type === "credit_card" || destAccount.type === "debt")) {
         const owed = destAccount.balance;
         if (owed <= 0) {
           finalAmountInCents = 0;
@@ -183,8 +185,6 @@ export const createTransaction: Handler = async ({ store, body, now }) => {
     sourceAccount = await findAccount(acc, validated.accountId);
     if (!sourceAccount) return fail(400, "Account not found");
   }
-
-  const isFuture = isFutureDated(validated.date, now);
 
   // Fields the new transaction does not use are not stored, as on PUT (bug 2): a destination only
   // on a transfer, a rule only when recurring. A malformed toAccountId is still refused above.
@@ -300,8 +300,8 @@ export const updateTransaction: Handler = async ({ store, params, body, now }) =
       }
     }
 
-    // Debt cap (positive balance = owed)
-    if (isDebtDest) {
+    // Debt cap (positive balance = owed); a future payment is capped on its day, as on create
+    if (isDebtDest && !newIsFuture) {
       const owed = dest.balance;
       if (owed <= 0) {
         finalNewAmount = 0;
