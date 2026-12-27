@@ -144,7 +144,7 @@ function CalendarContent() {
           <Legend className="bg-red-500" label="Expense" />
           <Legend className="bg-blue-500" label="Transfer" />
           <span>Upcoming transactions are dimmed.</span>
-          <span>Week end shows Bank / Cash and Credit at the end of each Saturday: credit is the balance owed, or the available credit when nothing is owed. Owed credit turns red at 25% of the limit. Select a week end to see every account&apos;s balance.</span>
+          <span>Week end shows Bank / Cash and Credit at the end of each Saturday: credit is the balance owed, or the available credit, in green, when nothing is owed. Owed credit turns red at 25% of the limit. Select a week end to see every account&apos;s balance.</span>
         </p>
       </div>
 

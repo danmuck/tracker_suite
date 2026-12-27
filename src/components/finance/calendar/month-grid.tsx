@@ -160,9 +160,10 @@ export function MonthGrid({ month, days, weekEnds, today, onSelect, onSelectWeek
   );
 }
 
-/** Something is owed, and it is 25% of the limit or more (or the limit is unknown) */
-function highUtilization(totals: WeekEndTotals): boolean {
-  return totals.credit < 0 && (totals.utilization == null || totals.utilization >= HIGH_UTILIZATION);
+/** Green for available credit (nothing owed); owed credit is blue, or red from 25% of the limit or when the limit is unknown */
+function creditTone({ credit, utilization }: WeekEndTotals): string {
+  if (credit >= 0) return TX_TEXT.credit;
+  return utilization == null || utilization >= HIGH_UTILIZATION ? TX_TEXT.debit : TX_TEXT.transfer;
 }
 
 /**
@@ -185,7 +186,7 @@ function WeekEndCell({
 }) {
   const rows = [
     { label: "Cash", cents: totals?.bank, tone: totals && totals.bank < 0 ? TX_TEXT.debit : TX_TEXT.credit },
-    { label: "Credit", cents: totals?.credit, tone: totals && highUtilization(totals) ? TX_TEXT.debit : TX_TEXT.transfer },
+    { label: "Credit", cents: totals?.credit, tone: totals && creditTone(totals) },
   ];
   return (
     <button
