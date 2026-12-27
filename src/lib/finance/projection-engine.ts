@@ -401,10 +401,15 @@ function runProjection(input: ProjectionInput, carry?: Carry): ProjectionResult 
           }
           amount = Math.min(amount, owed);
           paysOff = amount >= owed;
+          // The debt is cleared, so the limit on the paying account kept nothing from it
+          if (paysOff) limitedBy = null;
         }
 
         t.amount = amount;
-        if (amount < origAmount) t.originalAmount = origAmount;
+        if (amount < origAmount) {
+          t.originalAmount = origAmount;
+          t.reducedBy = limitedBy ?? "debt_paid_off";
+        }
         const alertBase = {
           date: dateStr,
           description: t.description,
@@ -452,7 +457,10 @@ function runProjection(input: ProjectionInput, carry?: Carry): ProjectionResult 
           runningBalances[accountId] -= t.amount;
           paidThisMonth[accountId] = (paidThisMonth[accountId] ?? 0) + t.amount;
           if (targetIds.has(accountId)) debtPayments += t.amount;
-          if (t.amount < origAmount) t.originalAmount = origAmount;
+          if (t.amount < origAmount) {
+            t.originalAmount = origAmount;
+            t.reducedBy = "debt_paid_off";
+          }
           if (!settled && runningBalances[accountId] <= 0) {
             alert(t, {
               date: dateStr,
@@ -476,6 +484,7 @@ function runProjection(input: ProjectionInput, carry?: Carry): ProjectionResult 
             }
             if (t.amount < origAmount) {
               t.originalAmount = origAmount;
+              t.reducedBy = "credit_limit";
               alert(t, {
                 date: dateStr,
                 description: t.description,
@@ -503,6 +512,7 @@ function runProjection(input: ProjectionInput, carry?: Carry): ProjectionResult 
           runningBalances[accountId] -= t.amount;
           if (t.amount < origAmount) {
             t.originalAmount = origAmount;
+            t.reducedBy = "insufficient_balance";
             alert(t, {
               date: dateStr,
               description: t.description,

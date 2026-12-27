@@ -148,3 +148,15 @@ test("a bank shortfall on a debt payment is reported as insufficient balance, no
   const r = run([poor, debt], [payment], "2099-01-01", "2099-01-31");
   assert.deepEqual(r.alerts.map((a) => `${a.reason}:${a.adjustedAmount}`), ["insufficient_balance:20000"]);
 });
+
+test("a payment that clears the debt is only paid off, even when the bank holds less than planned", () => {
+  const bank = { _id: id("bank"), type: "bank", balance: 45_000, isArchived: false };
+  const debt = { _id: id("debt"), type: "debt", balance: 35_000, isArchived: false };
+  const payment = {
+    _id: id("pay"), amount: 80_000, date: new Date("2099-01-10"), description: "Payment",
+    accountId: id("bank"), toAccountId: id("debt"), type: "transfer", isRecurring: false, balanceApplied: false, categoryTags: [],
+  };
+  const r = run([bank, debt], [payment], "2099-01-01", "2099-01-31");
+  assert.deepEqual(r.alerts.map((a) => `${a.reason}:${a.adjustedAmount}`), ["debt_paid_off:35000"]);
+  assert.equal(r.timeline[9].transactions[0].reducedBy, "debt_paid_off");
+});

@@ -17,8 +17,8 @@ import {
   fetchTransaction,
   updateTransaction,
 } from "@/hooks/finance/use-transactions";
-import { amountLabel, TX_TEXT } from "@/components/finance/calendar/month-grid";
-import { bankBalance, signedAmount } from "@/lib/finance/calendar";
+import { amountLabel, SHORT_TEXT, TX_TEXT } from "@/components/finance/calendar/month-grid";
+import { bankBalance, shortfall, signedAmount } from "@/lib/finance/calendar";
 import { formatCurrency, parseDate } from "@/lib/finance/formatters";
 import { cn } from "@/lib/utils";
 import { format } from "date-fns";
@@ -27,6 +27,21 @@ import type { Category } from "@/types/finance/category";
 import type { DaySummary } from "@/types/finance/summary";
 import type { ProjectedTransaction } from "@/types/finance/projection";
 import type { Transaction, TransactionFormData } from "@/types/finance/transaction";
+
+/** Why a payment is smaller than planned */
+const REDUCED_BY: Record<NonNullable<ProjectedTransaction["reducedBy"]>, string> = {
+  insufficient_balance: "not enough in the account",
+  credit_limit: "credit limit reached",
+  debt_paid_off: "Only this much is still owed",
+};
+
+/** "Stopped: not enough in the account", or null for a payment made in full */
+function reducedNote(t: ProjectedTransaction): string | null {
+  if (!t.reducedBy) return null;
+  const short = shortfall(t);
+  const reason = REDUCED_BY[t.reducedBy];
+  return short ? `${short === "stopped" ? "Stopped" : "Reduced"}: ${reason}` : reason;
+}
 
 interface DaySheetProps {
   /** yyyy-MM-dd, or null when closed */
@@ -182,7 +197,10 @@ export function DaySheet({ date, day, accounts, categories, today, onClose }: Da
 
           {txs.length > 0 && (
             <ul className="divide-y rounded-lg border">
-              {txs.map((t, i) => (
+              {txs.map((t, i) => {
+                const short = shortfall(t);
+                const note = reducedNote(t);
+                return (
                 <li key={i} className="flex items-start justify-between gap-3 p-3">
                   <div className="min-w-0 space-y-1">
                     <p className="flex items-center gap-1.5 text-sm font-medium">
@@ -198,6 +216,7 @@ export function DaySheet({ date, day, accounts, categories, today, onClose }: Da
                         </>
                       )}
                     </p>
+                    {note && <p className={cn("text-xs", short ? SHORT_TEXT[short] : "text-muted-foreground")}>{note}</p>}
                     {t.categoryTags.length > 0 && (
                       <div className="flex flex-wrap gap-1">
                         {t.categoryTags.map((tag) => (
@@ -239,7 +258,8 @@ export function DaySheet({ date, day, accounts, categories, today, onClose }: Da
                     )}
                   </div>
                 </li>
-              ))}
+                );
+              })}
             </ul>
           )}
 

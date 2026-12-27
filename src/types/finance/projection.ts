@@ -2,6 +2,8 @@ export interface ProjectedTransaction {
   date: string;
   amount: number; // cents
   originalAmount?: number; // cents — set when amount was reduced due to balance constraints
+  /** Why the amount was reduced; set with originalAmount */
+  reducedBy?: ProjectionAlertReason;
   description: string;
   accountId: string;
   type: "credit" | "debit" | "transfer";

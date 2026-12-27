@@ -1,7 +1,8 @@
 "use client";
 
+import { TriangleAlert } from "lucide-react";
 import { formatCurrency } from "@/lib/finance/formatters";
-import { monthWeeks, weekEndDate } from "@/lib/finance/calendar";
+import { monthWeeks, shortfall, weekEndDate } from "@/lib/finance/calendar";
 import { cn } from "@/lib/utils";
 import type { DaySummary } from "@/types/finance/summary";
 import type { ProjectedTransaction } from "@/types/finance/projection";
@@ -21,6 +22,9 @@ const TX_DOT: Record<ProjectedTransaction["type"], string> = {
   debit: "bg-red-500",
   transfer: "bg-blue-500",
 };
+
+/** A payment that cannot be made as planned: red when stopped, amber when reduced */
+export const SHORT_TEXT = { stopped: "text-red-600 dark:text-loss", reduced: "text-amber-600 dark:text-amber-400" } as const;
 
 /** "+$2,100.00", "-$60.00"; a transfer has no sign */
 export function amountLabel(tx: Pick<ProjectedTransaction, "type" | "amount">): string {
@@ -98,6 +102,7 @@ export function MonthGrid({ month, days, weekEnds, today, onSelect, onSelectWeek
               if (!date) return <div key={`blank-${w}-${i}`} className={cn("min-h-16 bg-muted/20 sm:min-h-28", edge)} />;
 
               const txs = days[date]?.transactions ?? [];
+              const short = txs.map(shortfall).filter((s) => s != null);
               const upcoming = date > today;
               const isToday = date === today;
               const dayNumber = Number(date.slice(8));
@@ -107,7 +112,7 @@ export function MonthGrid({ month, days, weekEnds, today, onSelect, onSelectWeek
                   key={date}
                   type="button"
                   onClick={() => onSelect(date)}
-                  aria-label={`${date}, ${txs.length} ${txs.length === 1 ? "transaction" : "transactions"}`}
+                  aria-label={`${date}, ${txs.length} ${txs.length === 1 ? "transaction" : "transactions"}${short.length ? `, ${short.length} reduced or stopped` : ""}`}
                   className={cn(
                     "flex min-h-16 min-w-0 flex-col gap-1 p-1 text-left transition-colors hover:bg-accent/50 focus-visible:bg-accent/50 focus-visible:outline-none sm:min-h-28 sm:p-1.5",
                     edge,
@@ -116,11 +121,15 @@ export function MonthGrid({ month, days, weekEnds, today, onSelect, onSelectWeek
                 >
                   <span
                     className={cn(
-                      "text-xs tabular-nums",
+                      "flex items-center gap-1 text-xs tabular-nums",
                       isToday ? "font-semibold text-primary" : "text-muted-foreground"
                     )}
                   >
                     {dayNumber}
+                    {/* Also covers payments hidden under "+N more", and narrow screens */}
+                    {short.length > 0 && (
+                      <TriangleAlert className={cn("h-3 w-3", SHORT_TEXT[short.includes("stopped") ? "stopped" : "reduced"])} aria-hidden />
+                    )}
                   </span>
 
                   {/* Narrow screens: one dot per transaction */}
@@ -132,12 +141,17 @@ export function MonthGrid({ month, days, weekEnds, today, onSelect, onSelectWeek
 
                   {/* Wider screens: description and amount */}
                   <span className={cn("hidden min-w-0 flex-col gap-0.5 sm:flex", upcoming && "opacity-60")}>
-                    {txs.slice(0, MAX_LINES).map((t, j) => (
-                      <span key={j} className="flex min-w-0 items-baseline justify-between gap-1 text-[11px] leading-tight">
-                        <span className="truncate">{t.description}</span>
-                        <span className={cn("shrink-0 font-mono tabular-nums", TX_TEXT[t.type])}>{amountLabel(t)}</span>
-                      </span>
-                    ))}
+                    {txs.slice(0, MAX_LINES).map((t, j) => {
+                      const s = shortfall(t);
+                      return (
+                        <span key={j} className="flex min-w-0 items-baseline justify-between gap-1 text-[11px] leading-tight">
+                          <span className="truncate">{t.description}</span>
+                          <span className={cn("shrink-0 font-mono tabular-nums", s ? SHORT_TEXT[s] : TX_TEXT[t.type])}>
+                            {s === "stopped" ? "Stopped" : amountLabel(t)}
+                          </span>
+                        </span>
+                      );
+                    })}
                     {txs.length > MAX_LINES && (
                       <span className="text-[11px] leading-tight text-muted-foreground">+{txs.length - MAX_LINES} more</span>
                     )}

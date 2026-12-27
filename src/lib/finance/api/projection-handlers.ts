@@ -62,8 +62,57 @@ async function dataVersion(store: Store, accts: AccountDoc[]): Promise<string> {
   return `${count}|${ms(latest?.updatedAt)}|${ms(profile?.updatedAt)}|${acct}`;
 }
 
+/**
+ * The stored transactions a window's projection needs, for every account: the engine tracks every
+ * balance (a transfer into an account is capped by its source's balance) and filters only its output.
+ */
+async function transactionsFor(store: Store, now: Date, startDate: string, endDate: string): Promise<EngineTransaction[]> {
+  // A window starting in the future is projected forward from today, so the
+  // engine also needs the transactions between today and the window start
+  const todayStr = localDateStr(now);
+  const queryStart = startDate > todayStr ? todayStr : startDate;
+  // A window ending in the past is worked back from today's balances, so the engine also
+  // needs everything applied between the window's end and today
+  const queryEnd = endDate < todayStr ? todayStr : endDate;
+
+  const dateFilter = {
+    $or: [
+      // One-time transactions in range
+      {
+        isRecurring: { $ne: true },
+        date: { $gte: filterDate(queryStart), $lte: filterDate(queryEnd) },
+      },
+      // Recurring transactions that overlap with range
+      {
+        isRecurring: true,
+        "recurrenceRule.startDate": { $lte: filterDate(queryEnd) },
+        $or: [
+          { "recurrenceRule.endDate": null },
+          { "recurrenceRule.endDate": { $exists: false } },
+          { "recurrenceRule.endDate": { $gte: filterDate(queryStart) } },
+        ],
+      },
+    ],
+  };
+  // The engine orders each day's entries itself (same-day-order.ts), so fetch order does not matter
+  return (await transactions(store).find(dateFilter)).map(shapeTransaction); // PR3, SU2
+}
+
+/** The engine run behind the Projections page, the Calendar and the summaries alike. */
+function runEngine(now: Date, accts: AccountDoc[], txs: EngineTransaction[], params: ProjectionParams) {
+  return buildProjection({
+    accounts: accts,
+    transactions: txs,
+    startDate: new Date(params.startDate),
+    endDate: new Date(params.endDate),
+    granularity: params.granularity,
+    filterAccountId: params.accountId,
+    today: localDateStr(now),
+  });
+}
+
 async function project(store: Store, now: Date, params: ProjectionParams, sandbox?: SandboxInput) {
-  const { startDate, endDate, granularity, accountId } = params;
+  const { startDate, endDate, accountId } = params;
   const accts = (await accounts(store).find()).map(shapeAccount); // PR1
 
   let txs: EngineTransaction[];
@@ -84,50 +133,11 @@ async function project(store: Store, now: Date, params: ProjectionParams, sandbo
     }
     txs = applySandbox(all, sandbox);
   } else {
-    // A window starting in the future is projected forward from today, so the
-    // engine also needs the transactions between today and the window start
-    const todayStr = localDateStr(now);
-    const queryStart = startDate > todayStr ? todayStr : startDate;
-    // A window ending in the past is worked back from today's balances, so the engine also
-    // needs everything applied between the window's end and today
-    const queryEnd = endDate < todayStr ? todayStr : endDate;
-
-    const dateFilter = {
-      $or: [
-        // One-time transactions in range
-        {
-          isRecurring: { $ne: true },
-          date: { $gte: filterDate(queryStart), $lte: filterDate(queryEnd) },
-        },
-        // Recurring transactions that overlap with range
-        {
-          isRecurring: true,
-          "recurrenceRule.startDate": { $lte: filterDate(queryEnd) },
-          $or: [
-            { "recurrenceRule.endDate": null },
-            { "recurrenceRule.endDate": { $exists: false } },
-            { "recurrenceRule.endDate": { $gte: filterDate(queryStart) } },
-          ],
-        },
-      ],
-    };
-
-    // Every account's transactions, also with an account filter: the engine tracks every balance
-    // (a transfer into the account is capped by its source's balance) and filters only its output
-
     if (accountId) assertId(accountId);
-    txs = (await transactions(store).find(dateFilter)).map(shapeTransaction); // PR3
+    txs = await transactionsFor(store, now, startDate, endDate);
   }
 
-  const result = buildProjection({
-    accounts: accts,
-    transactions: txs,
-    startDate: new Date(startDate),
-    endDate: new Date(endDate),
-    granularity,
-    filterAccountId: accountId,
-    today: localDateStr(now),
-  });
+  const result = runEngine(now, accts, txs, params);
 
   return { data: result, dataVersion: await dataVersion(store, accts) };
 }
@@ -241,51 +251,14 @@ export const getSummary: Handler = ({ store, query: params, now }) =>
 
     const accts = (await accounts(store).find()).map(shapeAccount); // SU1
 
-    // A period starting in the future is projected forward from today, so the
-    // engine also needs the transactions between today and the period start
-    const todayStr = localDateStr(now);
-    const queryStart = range.startStr > todayStr ? todayStr : range.startStr;
-    // A period ending in the past is worked back from today's balances, so the engine also
-    // needs everything applied between the period's end and today
-    const queryEnd = range.endStr < todayStr ? todayStr : range.endStr;
-
-    // Stored dates are UTC midnight, so query with UTC-midnight bounds (inclusive)
-    const startDate = filterDate(queryStart);
-    const endDate = filterDate(queryEnd);
-
-    const dateFilter = {
-      $or: [
-        {
-          isRecurring: { $ne: true },
-          date: { $gte: startDate, $lte: endDate },
-        },
-        {
-          isRecurring: true,
-          "recurrenceRule.startDate": { $lte: endDate },
-          $or: [
-            { "recurrenceRule.endDate": null },
-            { "recurrenceRule.endDate": { $exists: false } },
-            { "recurrenceRule.endDate": { $gte: startDate } },
-          ],
-        },
-      ],
-    };
-    // Every account's transactions, as projections: the engine's filterAccountId decides what is shown
-    // (the account as source, or as a transfer's destination)
-
     if (accountId) assertId(accountId);
-    // The engine orders each day's entries itself (same-day-order.ts), so fetch order does not matter
-    const txs = (await transactions(store).find(dateFilter)).map(shapeTransaction); // SU2
-
-    const granularity = view === "annual" ? "monthly" : "daily";
-    const projection = buildProjection({
-      accounts: accts,
-      transactions: txs,
-      startDate: fromDateStr(range.startStr),
-      endDate: fromDateStr(range.endStr),
-      granularity,
-      filterAccountId: accountId,
-      today: localDateStr(now),
+    // Read and run exactly as the Projections page is, so the Calendar shows the same days
+    const txs = await transactionsFor(store, now, range.startStr, range.endStr);
+    const projection = runEngine(now, accts, txs, {
+      startDate: range.startStr,
+      endDate: range.endStr,
+      granularity: view === "annual" ? "monthly" : "daily",
+      accountId,
     });
 
     // Build category breakdown from all transactions in the projection

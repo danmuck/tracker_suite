@@ -1,6 +1,8 @@
 // Month grid helpers for the Finance calendar. Days are yyyy-MM-dd strings and
 // months yyyy-MM strings, so nothing here depends on the timezone.
 
+import type { ProjectedTransaction } from "@/types/finance/projection";
+
 const MONTH_RE = /^(\d{4})-(0[1-9]|1[0-2])$/;
 
 /** `value` when it is a valid yyyy-MM month, otherwise the month of `todayStr` (yyyy-MM-dd) */
@@ -72,6 +74,16 @@ export function creditPosition(
   if (owed > 0) return -owed;
   // A card in credit (overpaid) adds to what can be spent
   return cardLimit(accounts) - owed;
+}
+
+/**
+ * A payment that cannot be made as planned (the paying account or the credit limit runs short):
+ * "stopped" at zero, "reduced" otherwise. Null for one made in full, or cut only because the
+ * debt it pays needed less.
+ */
+export function shortfall(t: Pick<ProjectedTransaction, "amount" | "reducedBy">): "stopped" | "reduced" | null {
+  if (!t.reducedBy || t.reducedBy === "debt_paid_off") return null;
+  return t.amount === 0 ? "stopped" : "reduced";
 }
 
 /** Total credit limit (cents) of the active credit cards */

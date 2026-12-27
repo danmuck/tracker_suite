@@ -231,3 +231,31 @@ test("year spending: twelve months, spent and expected by category, agreeing wit
     assert.deepEqual(await t.call("GET", `/api/summary/spending?year=${bad}`), { status: 400, body: { error: "Invalid year" } }, bad);
   }
 });
+
+test("the Calendar's month and the Projections page show the same days, reductions included", async () => {
+  t.setNow(new Date("2026-12-27T15:00:00.000Z"));
+  const card = await acct({ name: "Card", type: "credit_card", balance: 300, creditLimit: 400 });
+  const loan = await acct({ name: "Loan", type: "debt", balance: 900 });
+  const monthly = (day: number) => ({ isRecurring: true, recurrenceRule: { frequency: "monthly", startDate: "2026-12-28", dayOfMonth: day } });
+  await post({ description: "rent", amount: 850, ...monthly(28) });
+  await post({ description: "loan", amount: 200, type: "transfer", toAccountId: loan._id, ...monthly(5) });
+  await post({ description: "card", amount: 50, type: "transfer", toAccountId: card._id, ...monthly(6) });
+  await post({ description: "pay", amount: 1000, type: "credit", ...monthly(10) });
+  await post({ description: "charge", amount: 250, accountId: card._id, ...monthly(12) });
+  await post({ description: "payoff", amount: 900, type: "transfer", toAccountId: card._id, date: "2027-01-20" });
+
+  const month = ((await t.call("GET", "/api/summary?view=monthly&date=2027-01-15")).body as { data: SummaryResult }).data;
+  const pick = (d: { date: string; balances: object; transactions: object[] }) => ({ date: d.date, balances: d.balances, transactions: d.transactions });
+  const january = month.days!.map(pick);
+  for (const qs of ["?startDate=2026-12-27&endDate=2027-03-27", "?startDate=2026-12-01&endDate=2027-01-31", "?startDate=2027-01-01&endDate=2027-06-30"]) {
+    const { data } = await proj(qs);
+    assert.deepEqual(data.timeline.filter((d) => d.date.startsWith("2027-01")).map(pick), january, qs);
+    // Every reduced payment on the Calendar has its alert on Projections, and the other way round
+    const alerts = data.alerts.filter((a) => a.date.startsWith("2027-01") && a.adjustedAmount < a.originalAmount).map((a) => [a.date, a.description, a.adjustedAmount, a.reason]);
+    const reduced = month.days!.flatMap((d) => d.transactions).filter((x) => x.reducedBy).map((x) => [x.date, x.description, x.amount, x.reducedBy]);
+    assert.deepEqual(reduced, alerts, qs);
+    assert.deepEqual(reduced.map((r) => [r[1], r[3]]), [
+      ["loan", "insufficient_balance"], ["card", "insufficient_balance"], ["charge", "credit_limit"], ["payoff", "debt_paid_off"], ["rent", "insufficient_balance"],
+    ]);
+  }
+});
