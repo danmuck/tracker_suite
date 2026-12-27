@@ -68,13 +68,16 @@ import { centsToDollars, formatCurrency } from "@/lib/finance/formatters";
 import type { Granularity } from "@/types/finance/projection";
 import { OverviewSection } from "@/components/finance/overview-section";
 
-const CHART_COLORS = [
-  "var(--chart-1)",
-  "var(--chart-2)",
-  "var(--chart-3)",
-  "var(--chart-4)",
-  "var(--chart-5)",
-];
+// Theme colors --series-1 to --series-8 (globals.css)
+const SERIES_COLORS = 8;
+
+/** The nth account's line: past the last color they repeat, dashed */
+function seriesStyle(index: number): { color: string; dash?: string } {
+  return {
+    color: `var(--series-${(index % SERIES_COLORS) + 1})`,
+    dash: index >= SERIES_COLORS ? "6 4" : undefined,
+  };
+}
 
 const PRESETS = [
   { label: "1M", months: 1 },
@@ -136,6 +139,7 @@ interface ChartSeries {
   id: string;
   name: string;
   color: string;
+  dash?: string;
 }
 
 function BalanceChart({
@@ -195,8 +199,10 @@ function BalanceChart({
                 dataKey={s.id}
                 name={s.name}
                 stroke={s.color}
+                strokeDasharray={s.dash}
                 fill={s.color}
-                fillOpacity={0.15}
+                // Many overlapping fills would tint the lines beneath them
+                fillOpacity={series.length > 4 ? 0.04 : 0.15}
                 strokeWidth={2}
               />
             ))}
@@ -303,19 +309,15 @@ export default function ProjectionsPage() {
     ? accounts.filter((a) => a._id === accountId)
     : accounts;
 
-  const chartConfig: ChartConfig = Object.fromEntries(
-    filteredAccounts.map((a, i) => [
-      a._id,
-      { label: a.name, color: CHART_COLORS[i % CHART_COLORS.length] },
-    ])
-  );
-
-  // Colors are assigned once so an account keeps its color in every chart
-  const chartSeries: ChartSeries[] = filteredAccounts.map((a, i) => ({
+  // Styles go by place in the full list, so an account keeps its color in every chart and filter
+  const chartSeries: ChartSeries[] = filteredAccounts.map((a) => ({
     id: a._id,
     name: a.name,
-    color: CHART_COLORS[i % CHART_COLORS.length],
+    ...seriesStyle(accounts.indexOf(a)),
   }));
+  const chartConfig: ChartConfig = Object.fromEntries(
+    chartSeries.map((s) => [s.id, { label: s.name, color: s.color }])
+  );
   // Cash, bank and credit cards only (no debt accounts)
   const liquidSeries = chartSeries.filter((_, i) => filteredAccounts[i].type !== "debt");
 
