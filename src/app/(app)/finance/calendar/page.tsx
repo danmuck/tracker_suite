@@ -1,8 +1,8 @@
 "use client";
 
-import { Suspense, useMemo, useState } from "react";
+import { Suspense, useMemo, useRef, useState } from "react";
 import { format } from "date-fns";
-import { ChevronLeft, ChevronRight, CircleAlert } from "lucide-react";
+import { AlignVerticalJustifyStart, ChevronLeft, ChevronRight, CircleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/page-header";
 import { LoadingState } from "@/components/loading-state";
@@ -36,6 +36,8 @@ function CalendarContent() {
   const [selected, setSelected] = useState<string | null>(null);
   /** The Saturday whose account balances are open, yyyy-MM-dd */
   const [selectedWeekEnd, setSelectedWeekEnd] = useState<string | null>(null);
+
+  const controls = useRef<HTMLDivElement>(null);
 
   const monthDate = useMemo(() => parseDate(`${month}-01`), [month]);
   const { summary, isLoading, isError } = useSummary("monthly", monthDate);
@@ -100,38 +102,51 @@ function CalendarContent() {
         </div>
       </OverviewSection>
 
-      <div className="relative flex flex-wrap items-center justify-center gap-2">
-        <Button variant="outline" size="icon" onClick={() => go(shiftMonth(month, -1))} aria-label="Previous month">
-          <ChevronLeft className="h-4 w-4" />
-        </Button>
-        <h2 className="min-w-56 text-center text-2xl font-bold tracking-tight tabular-nums sm:text-3xl" aria-live="polite">
-          {format(monthDate, "MMMM yyyy")}
-        </h2>
-        <Button variant="outline" size="icon" onClick={() => go(shiftMonth(month, 1))} aria-label="Next month">
-          <ChevronRight className="h-4 w-4" />
-        </Button>
-        <Button variant="outline" onClick={() => go(thisMonth)} disabled={month === thisMonth}>
-          Today
-        </Button>
-        {/* Out of the flow so the controls stay centered while a month loads */}
-        {isLoading && <span className="absolute right-0 text-xs text-muted-foreground">Loading…</span>}
-      </div>
+      {/* Fills the screen below the nav bar (3.5rem and its border, the banner, the 1rem gap above the
+          controls and the page's 1.5rem padding), so the center button can always reach the top */}
+      <div className="min-h-[calc(100lvh-6rem-1px-var(--banner-h))] space-y-6">
+        <div ref={controls} className="relative flex scroll-mt-[calc(1rem+var(--banner-h))] flex-wrap items-center justify-center gap-2">
+          <Button
+            variant="outline"
+            size="icon"
+            onClick={() => controls.current?.scrollIntoView({ block: "start" })}
+            aria-label="Center calendar"
+            title="Center calendar"
+          >
+            <AlignVerticalJustifyStart className="h-4 w-4" />
+          </Button>
+          <Button variant="outline" size="icon" onClick={() => go(shiftMonth(month, -1))} aria-label="Previous month">
+            <ChevronLeft className="h-4 w-4" />
+          </Button>
+          <h2 className="min-w-44 text-center text-xl font-bold tracking-tight tabular-nums sm:min-w-56 sm:text-3xl" aria-live="polite">
+            {format(monthDate, "MMMM yyyy")}
+          </h2>
+          <Button variant="outline" size="icon" onClick={() => go(shiftMonth(month, 1))} aria-label="Next month">
+            <ChevronRight className="h-4 w-4" />
+          </Button>
+          <Button variant="outline" onClick={() => go(thisMonth)} disabled={month === thisMonth}>
+            Today
+          </Button>
+          {/* Out of the flow so the controls stay centered while a month loads */}
+          {isLoading && <span className="absolute right-0 text-xs text-muted-foreground">Loading…</span>}
+        </div>
 
-      {isError && !current && (
-        <p className="flex items-center gap-2 text-sm text-destructive">
-          <CircleAlert className="h-4 w-4" /> Could not load this month&apos;s transactions.
+        {isError && !current && (
+          <p className="flex items-center gap-2 text-sm text-destructive">
+            <CircleAlert className="h-4 w-4" /> Could not load this month&apos;s transactions.
+          </p>
+        )}
+
+        <MonthGrid month={month} days={days} weekEnds={weekEnds} today={today} onSelect={setSelected} onSelectWeekEnd={setSelectedWeekEnd} />
+
+        <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+          <Legend className="bg-green-500" label="Income" />
+          <Legend className="bg-red-500" label="Expense" />
+          <Legend className="bg-blue-500" label="Transfer" />
+          <span>Upcoming transactions are dimmed.</span>
+          <span>Week end shows Bank / Cash and Credit at the end of each Saturday: credit is the balance owed, or the available credit when nothing is owed. Owed credit turns red at 25% of the limit. Select a week end to see every account&apos;s balance.</span>
         </p>
-      )}
-
-      <MonthGrid month={month} days={days} weekEnds={weekEnds} today={today} onSelect={setSelected} onSelectWeekEnd={setSelectedWeekEnd} />
-
-      <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-        <Legend className="bg-green-500" label="Income" />
-        <Legend className="bg-red-500" label="Expense" />
-        <Legend className="bg-blue-500" label="Transfer" />
-        <span>Upcoming transactions are dimmed.</span>
-        <span>Week end shows Bank / Cash and Credit at the end of each Saturday: credit is the balance owed, or the available credit when nothing is owed. Owed credit turns red at 25% of the limit. Select a week end to see every account&apos;s balance.</span>
-      </p>
+      </div>
 
       <DaySheet
         date={selected}
